@@ -19,12 +19,12 @@
     "r2:create": "wrangler r2 bucket create dlptest-downloads"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0",
-    "@astrojs/cloudflare": "^14.4.9",
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@astrojs/cloudflare": "^14.4.10",
     "@astrojs/markdown-remark": "^7.3.10",
-    "@astrojs/sitemap": "^3.7.6",
-    "astro": "^7.4.13",
-    "docx": "^9.16.1",
+    "@astrojs/sitemap": "^3.7.7",
+    "astro": "^7.4.14",
+    "docx": "^9.16.2",
     "pcre2-wasm": "^10.49.3",
     "pdf-lib": "^1.17.1",
     "re2js": "^2.10.0",
