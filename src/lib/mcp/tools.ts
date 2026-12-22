@@ -32,7 +32,7 @@ import { runMatch } from "@/lib/regex/engines";
 import {
   MAX_CUSTOM_PATTERN_LENGTH,
   generateMatchingStrings,
-  makeMatchGenerator,
+  matchGeneratorFactory,
 } from "@/lib/regex/generate-match";
 
 export interface ToolDefinition {
@@ -314,7 +314,7 @@ const customTool: ToolDefinition = {
 
     const count = clampCount(args["count"]);
     const format = pickFormat(args["format"]);
-    const result = generateCustom(fields, count, randomSeed(), { regex: makeMatchGenerator });
+    const result = generateCustom(fields, count, randomSeed(), { regex: matchGeneratorFactory() });
     return formatResult(result, format);
   },
 };
@@ -598,6 +598,9 @@ const listDlpPatternsTool: ToolDefinition = {
 const REGEX_TEST_MAX_INPUT = 25_000;
 const REGEX_TEST_MAX_PATTERN = 1_000;
 const REGEX_TEST_MAX_MATCHES = 1_000;
+// Program size x text length, about 0.7 s at the limit. The largest pattern in our
+// library is 20 times under it against a full 25,000 characters.
+const REGEX_TEST_MAX_WORK = 50_000_000;
 
 const regexTestTool: ToolDefinition = {
   name: "regex_test",
@@ -650,6 +653,7 @@ const regexTestTool: ToolDefinition = {
       maxInputLength: REGEX_TEST_MAX_INPUT,
       maxPatternLength: REGEX_TEST_MAX_PATTERN,
       maxMatches: REGEX_TEST_MAX_MATCHES,
+      maxWork: REGEX_TEST_MAX_WORK,
     });
     // RE2's own message for these is cryptic (look-behind reads "invalid named capture").
     if (!result.ok && /\(\?<?[=!]|\\[1-9]/.test(pattern)) {

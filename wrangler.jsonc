@@ -11,6 +11,11 @@
   "name": "dlptest-com-prod",
   "compatibility_date": "2026-05-16",
   "compatibility_flags": ["nodejs_compat"],
+  // Serve the site only on its own domains. The <name>.workers.dev address is
+  // outside the dlptest.com zone, so requests there skip the zone's rate limits
+  // and WAF rules. Custom domains are set in the dashboard and aren't affected.
+  "workers_dev": false,
+  "preview_urls": false,
   "observability": {
     "enabled": true
   },
@@ -68,6 +73,8 @@
       "name": "dlptest-com-staging",
       "compatibility_date": "2026-05-16",
       "compatibility_flags": ["nodejs_compat"],
+      "workers_dev": false,
+      "preview_urls": false,
       "observability": {
         "enabled": true
       },

@@ -375,6 +375,8 @@ function thrown(fn) {
 }
 const badPattern = thrown(() => generateCustom([{ name: "emp", type: "custom-regex", blankPct: 0, pattern: "(?=x)" }], 5, 1, { regex: standIn }));
 check("a pattern that can't be used is an error that names the field", badPattern instanceof CustomFieldError && badPattern.field === "emp" && badPattern.message === "emp: look-around is not supported");
+const overBudget = thrown(() => generateCustom(regexFields, 5, 1, { regex: () => ({ ok: true, next: () => { throw new Error("too much work"); } }) }));
+check("a regex generator that gives up mid-dataset is an error that names the field", overBudget instanceof CustomFieldError && overBudget.message === "emp: too much work");
 const noEngine = thrown(() => generateCustom([{ name: "emp", type: "custom-regex", blankPct: 0, pattern: "x" }], 5, 1));
 check("Custom Regex without a regex generator is an error, not blank values", noEngine instanceof CustomFieldError);
 check("Custom Regex is a field type the page can offer", FIELD_TYPE_DEFS["custom-regex"]?.group === "Custom");

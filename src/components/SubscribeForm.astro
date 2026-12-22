@@ -1,5 +1,6 @@
 ---
 /** Newsletter subscribe form — posts to same-origin /api/subscribe/ (proxies to Railway). */
+import { env } from "cloudflare:workers";
 
 interface Props {
   /** Unique identifier used to namespace input IDs and label `for` attributes so multiple instances can coexist (e.g. inline + modal). */
@@ -11,6 +12,9 @@ const emailId = `subscribe-${instance}-email`;
 const nameId = `subscribe-${instance}-name`;
 const companyId = `subscribe-${instance}-company`;
 const apiUrl = "/api/subscribe/";
+// Same Turnstile widget as the contact and feedback forms. Falls back to
+// Cloudflare's always-pass test key when the real one isn't configured.
+const siteKey = env.CF_TURNSTILE_SITE_KEY?.trim() || "1x00000000000000000000AA";
 ---
 
 <div class="subscribe-form" data-subscribe-form>
@@ -33,6 +37,7 @@ const apiUrl = "/api/subscribe/";
           type="email"
           autocomplete="email"
           placeholder="you@example.com"
+          maxlength="254"
           required
         />
         <span class="field-error">Please enter a valid email address</span>
@@ -46,6 +51,7 @@ const apiUrl = "/api/subscribe/";
           type="text"
           autocomplete="name"
           placeholder="Your name"
+          maxlength="200"
           required
         />
         <span class="field-error">Please enter your name</span>
@@ -61,8 +67,12 @@ const apiUrl = "/api/subscribe/";
           type="text"
           autocomplete="organization"
           placeholder="Your company"
+          maxlength="200"
         />
       </div>
+
+      <!-- Cloudflare Turnstile. Stays empty unless it needs the visitor to click. -->
+      <div data-turnstile></div>
 
       <button type="submit" data-submit>Subscribe</button>
       <p class="subscribe-form__footer muted small">
@@ -123,6 +133,10 @@ const apiUrl = "/api/subscribe/";
     display: block;
   }
 
+  .subscribe-form [data-turnstile].is-visible {
+    margin-bottom: 1rem;
+  }
+
   .subscribe-form__alert {
     margin: 0 0 1rem;
     padding: 0.65rem 0.85rem;
@@ -174,7 +188,7 @@ const apiUrl = "/api/subscribe/";
   }
 </style>
 
-<script define:vars={{ apiUrl }}>
+<script define:vars={{ apiUrl, siteKey }}>
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   function initSubscribeForm(root) {
@@ -191,8 +205,66 @@ const apiUrl = "/api/subscribe/";
     const emailInput = root.querySelector("input[name='email']");
     const nameInput = root.querySelector("input[name='name']");
     const companyInput = root.querySelector("input[name='company']");
+    const turnstileEl = root.querySelector("[data-turnstile]");
 
-    if (!form) return;
+    if (!form || !turnstileEl) return;
+
+    let widgetId = null;
+    let turnstileToken = null;
+    let turnstileFailed = false;
+
+    // Loaded when someone starts filling in the form, so pages that only show
+    // it don't call Cloudflare for every visitor.
+    form.addEventListener("focusin", loadTurnstile, { once: true });
+
+    function loadTurnstile() {
+      if (window.turnstile) {
+        renderWidget();
+        return;
+      }
+      let script = document.getElementById("turnstile-script");
+      if (!script) {
+        script = document.createElement("script");
+        script.id = "turnstile-script";
+        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        document.head.appendChild(script);
+      }
+      script.addEventListener("load", renderWidget, { once: true });
+      script.addEventListener("error", () => {
+        turnstileFailed = true;
+        script.remove(); // so the next try loads it again
+      }, { once: true });
+    }
+
+    function renderWidget() {
+      if (!window.turnstile || widgetId !== null) return;
+      widgetId = window.turnstile.render(turnstileEl, {
+        sitekey: siteKey,
+        appearance: "interaction-only",
+        "before-interactive-callback": () => { turnstileEl.classList.add("is-visible"); },
+        // The full-width widget needs 300px, which the dialog on a small phone doesn't have.
+        size: turnstileEl.clientWidth < 300 ? "compact" : "flexible",
+        callback: (token) => { turnstileToken = token; },
+        "expired-callback": () => { turnstileToken = null; },
+        "error-callback": () => { turnstileToken = null; },
+      });
+    }
+
+    // A token works once, so get a new one after every submit.
+    function resetTurnstile() {
+      turnstileToken = null;
+      if (widgetId !== null) window.turnstile.reset(widgetId);
+    }
+
+    // The check usually finishes while the form is being filled in. Autofill can
+    // beat it, so give it time, including for a click if it asks for one.
+    async function waitForToken() {
+      for (let i = 0; i < 100 && !turnstileToken && !turnstileFailed; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      return turnstileToken;
+    }
 
     function showAlert(message) {
       if (!alertEl) return;
@@ -256,6 +328,19 @@ const apiUrl = "/api/subscribe/";
       }
 
       setLoading(true);
+      turnstileFailed = false;
+      loadTurnstile();
+      const token = await waitForToken();
+      if (!token) {
+        showAlert(
+          turnstileFailed
+            ? "The security check couldn't load. An ad blocker or network filter may be blocking challenges.cloudflare.com."
+            : "The security check didn't finish. Please try again.",
+        );
+        setLoading(false);
+        return;
+      }
+
       try {
         const response = await fetch(apiUrl, {
           method: "POST",
@@ -264,6 +349,7 @@ const apiUrl = "/api/subscribe/";
             email: emailInput.value.trim(),
             name: nameInput.value.trim(),
             company: companyInput?.value.trim() || undefined,
+            turnstileToken: token,
           }),
         });
 
@@ -280,6 +366,7 @@ const apiUrl = "/api/subscribe/";
       } catch {
         showAlert("Unable to reach the server. Please try again.");
       } finally {
+        resetTurnstile();
         setLoading(false);
       }
     });

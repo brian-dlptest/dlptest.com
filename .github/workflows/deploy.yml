@@ -65,7 +65,7 @@ jobs:
       deployments: write
     environment:
       name: staging
-      url: https://dlptest-com-staging.hileman8.workers.dev
+      url: https://staging.dlptest.com
     steps:
       - uses: actions/checkout@v7
         with:
@@ -98,7 +98,7 @@ jobs:
       deployments: write
     environment:
       name: production
-      url: https://dlptest-com-prod.hileman8.workers.dev
+      url: https://dlptest.com
     steps:
       - uses: actions/checkout@v7
         with:

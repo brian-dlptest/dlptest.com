@@ -4,10 +4,13 @@ import { env } from "cloudflare:workers";
 export const prerender = false;
 
 export const POST: APIRoute = async ({ request }) => {
-  let body: Record<string, unknown>;
+  let body: Record<string, unknown> | null;
   try {
     body = await request.json();
   } catch {
+    body = null;
+  }
+  if (!body || typeof body !== "object") {
     return jsonResponse({ ok: false, error: "bad_request" }, 400);
   }
 
