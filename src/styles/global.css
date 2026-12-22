@@ -1102,26 +1102,6 @@ main {
 .table-scroll thead tr:first-child th { border-top: none; }
 .table-scroll tbody tr:last-child td { border-bottom: none; }
 
-/* ============ DOWNLOAD LIST ============ */
-
-ul.download-list {
-  list-style: none;
-  padding: 0;
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
-  margin: 0.5rem 0 1.5rem;
-}
-ul.download-list li {
-  padding: 0.65rem 1rem;
-  border-bottom: 1px solid var(--border);
-  transition: background var(--transition-fast);
-}
-ul.download-list li:last-child { border-bottom: none; }
-ul.download-list li:hover { background: rgba(79, 163, 255, 0.04); }
-
 .muted { color: var(--text-dim); }
 .small { font-size: 0.9rem; }
 

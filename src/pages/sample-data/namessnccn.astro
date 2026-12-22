@@ -2,11 +2,13 @@
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import SponsorAdSlot from "@/components/SponsorAdSlot.astro";
 import SampleDataNav from "@/components/SampleDataNav.astro";
+import SampleDataDownloads from "@/components/SampleDataDownloads.astro";
 import CopyRowScript from "@/components/CopyRowScript.astro";
-import { sampleData, downloadFiles, humanSize } from "@/data/sample-data";
+import { sampleData } from "@/data/sample-data";
 export const prerender = true;
 ---
 <BaseLayout breadcrumbs={[{ name: "Sample Data Library", href: "/sample-data/" }]} title="Sample Data — Names + SSN + CCN" description="Fake PII and PCI test data: names, Social Security Numbers, and credit card numbers for DLP testing.">
+  <p class="news-back"><a href="/sample-data/">← Sample Data Library</a></p>
   <h1>Name + SSN + Credit Card Number</h1>
   <p>
     Fake PII and PCI test rows. Use these to check if your DLP catches
@@ -15,6 +17,7 @@ export const prerender = true;
 
   <SponsorAdSlot page="sample-data-tab">
   <SampleDataNav active="ssncc" />
+  <SampleDataDownloads group="sample" />
 
   <div class="table-scroll" data-copy-table>
     <table>
@@ -37,12 +40,5 @@ export const prerender = true;
     </table>
   </div>
   <CopyRowScript />
-  <h2>Sample files</h2>
-  <h3>Sample SSN &amp; CCN files</h3>
-  <ul class="download-list">
-    {downloadFiles.filter((f) => f.group === "sample").map((f) => (
-      <li><a href={`/downloads/?file=${f.key}`}>{f.label}</a> <span class="muted small">({humanSize(f.approxBytes)})</span></li>
-    ))}
-  </ul>
   </SponsorAdSlot>
 </BaseLayout>
