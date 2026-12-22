@@ -140,8 +140,12 @@ const siteKey = env.CF_TURNSTILE_SITE_KEY?.trim() || "1x00000000000000000000AA";
         renderWidget();
         return;
       }
-      // Avoid double-injecting the script
-      if (document.getElementById("turnstile-script")) return;
+      // Another form on the page is already loading the script: wait for it.
+      const loading = document.getElementById("turnstile-script");
+      if (loading) {
+        loading.addEventListener("load", renderWidget, { once: true });
+        return;
+      }
       const script = document.createElement("script");
       script.id = "turnstile-script";
       script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";

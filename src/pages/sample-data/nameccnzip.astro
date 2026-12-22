@@ -2,11 +2,13 @@
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import SponsorAdSlot from "@/components/SponsorAdSlot.astro";
 import SampleDataNav from "@/components/SampleDataNav.astro";
+import SampleDataDownloads from "@/components/SampleDataDownloads.astro";
 import CopyRowScript from "@/components/CopyRowScript.astro";
-import { sampleNameCcnZip, downloadFiles, humanSize } from "@/data/sample-data";
+import { sampleNameCcnZip } from "@/data/sample-data";
 export const prerender = true;
 ---
 <BaseLayout breadcrumbs={[{ name: "Sample Data Library", href: "/sample-data/" }]} title="Sample Data — Names + CCN + ZIP" description="Fake PCI test data: names, credit card numbers, ZIP codes, and expiration dates for DLP testing.">
+  <p class="news-back"><a href="/sample-data/">← Sample Data Library</a></p>
   <h1>Name + Credit Card Number + ZIP + Expiration</h1>
   <p>
     Fake PCI test rows with Visa, Mastercard, American Express, Discover, and
@@ -15,6 +17,7 @@ export const prerender = true;
 
   <SponsorAdSlot page="sample-data-tab">
   <SampleDataNav active="ccnzip" />
+  <SampleDataDownloads group="ccnzip" />
 
   <div class="table-scroll" data-copy-table>
     <table>
@@ -41,12 +44,5 @@ export const prerender = true;
     </table>
   </div>
   <CopyRowScript />
-  <h2>Sample files</h2>
-  <h3>Sample CCN &amp; ZIP files</h3>
-  <ul class="download-list">
-    {downloadFiles.filter((f) => f.group === "ccnzip").map((f) => (
-      <li><a href={`/downloads/?file=${f.key}`}>{f.label}</a> <span class="muted small">({humanSize(f.approxBytes)})</span></li>
-    ))}
-  </ul>
   </SponsorAdSlot>
 </BaseLayout>

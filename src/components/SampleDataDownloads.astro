@@ -1,0 +1,67 @@
+---
+import { downloadFiles, humanSize, type DownloadFile } from "@/data/sample-data";
+
+interface Props {
+  group: DownloadFile["group"];
+}
+const { group } = Astro.props;
+
+const files = downloadFiles
+  .filter((f) => f.group === group)
+  .map((f) => ({ ...f, format: f.key.split(".").pop()!.toUpperCase() }));
+---
+<div class="sample-downloads">
+  <span id="sample-downloads-label" class="label">Download sample files:</span>
+  <ul aria-labelledby="sample-downloads-label">
+    {files.map((f) => (
+      <li>
+        <a href={`/downloads/?file=${f.key}`} aria-label={`Download ${f.label}, ${humanSize(f.approxBytes)}`}>
+          {f.format} <span class="size">{humanSize(f.approxBytes)}</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+</div>
+
+<style>
+  .sample-downloads {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin: 0 0 1rem;
+    font-size: 0.95rem;
+  }
+  .label {
+    color: var(--text-dim);
+  }
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  li {
+    margin: 0;
+  }
+  a {
+    display: inline-block;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-elev);
+    color: var(--text);
+    text-decoration: none;
+    transition: border-color var(--transition-fast);
+  }
+  a:hover {
+    border-color: var(--text-dim);
+    text-decoration: none;
+  }
+  .size {
+    color: var(--text-dim);
+    font-size: 0.8rem;
+  }
+</style>

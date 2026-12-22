@@ -3,6 +3,7 @@ import { defineConfig } from "astro/config";
 import cloudflare from "@astrojs/cloudflare";
 import sitemap from "@astrojs/sitemap";
 import rehypeExternalLinks from "rehype-external-links";
+import { rehypeSafeLinks } from "./src/lib/rehype-safe-links.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 
 /**
@@ -63,6 +64,7 @@ export default defineConfig({
   ],
   markdown: {
     rehypePlugins: [
+      rehypeSafeLinks,
       [rehypeExternalLinks, { target: "_blank", rel: ["noopener", "noreferrer"] }],
     ],
   },

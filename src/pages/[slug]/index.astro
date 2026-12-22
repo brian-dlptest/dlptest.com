@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import { toJsonLd } from "@/lib/json-ld";
 import { getCollection, render } from "astro:content";
 import type { GetStaticPaths } from "astro";
 
@@ -42,7 +43,7 @@ function fmt(d: Date) {
 // emitted by BaseLayout on the homepage.
 const pageUrl = `https://dlptest.com/${entry.data.slug}/`;
 const updated = type === "guide" ? entry.data.updatedDate : undefined;
-const articleJsonLd = JSON.stringify({
+const articleJsonLd = toJsonLd({
   "@context": "https://schema.org",
   "@type": "Article",
   headline: entry.data.title,

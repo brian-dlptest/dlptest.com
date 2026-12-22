@@ -3,6 +3,7 @@ import "@/styles/global.css";
 import SiteAnalytics from "@/components/SiteAnalytics.astro";
 import SiteHeader, { type HeaderNavItem } from "@/components/SiteHeader.astro";
 import SubscribeModal from "@/components/SubscribeModal.astro";
+import { toJsonLd } from "@/lib/json-ld";
 import ThemeToggle from "@/components/ThemeToggle.astro";
 import FeedbackModal from "@/components/FeedbackModal.astro";
 import { env } from "cloudflare:workers";
@@ -59,7 +60,7 @@ const currentPath = Astro.url.pathname.replace(/\/+$/, "") || "/";
 // pick up Organization/WebSite from any page, and once is enough.
 const siteJsonLd =
   currentPath === "/"
-    ? JSON.stringify([
+    ? toJsonLd([
         {
           "@context": "https://schema.org",
           "@type": "Organization",
@@ -87,7 +88,7 @@ const siteJsonLd =
 const pageJsonLd =
   currentPath === "/" || shouldNoindex
     ? null
-    : JSON.stringify([
+    : toJsonLd([
         {
           "@context": "https://schema.org",
           "@type": "BreadcrumbList",

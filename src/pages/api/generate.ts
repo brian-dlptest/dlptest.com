@@ -23,10 +23,13 @@ const MAX_COUNT = 500;
 const DEFAULT_COUNT = 50;
 
 export const POST: APIRoute = async ({ request }) => {
-  let body: Record<string, unknown>;
+  let body: Record<string, unknown> | null;
   try {
-    body = (await request.json()) as Record<string, unknown>;
+    body = (await request.json()) as Record<string, unknown> | null;
   } catch {
+    body = null;
+  }
+  if (!body || typeof body !== "object") {
     return Response.json({ ok: false, error: "bad_request" }, { status: 400 });
   }
 
