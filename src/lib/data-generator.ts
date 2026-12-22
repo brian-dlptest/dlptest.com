@@ -1655,7 +1655,7 @@ export class CustomFieldError extends Error {
 
 /**
  * Builds the per-row generator for a Custom Regex pattern. Injected by the
- * server-side callers (src/lib/regex/generate-match.ts makeMatchGenerator), so
+ * server-side callers (src/lib/regex/generate-match.ts matchGeneratorFactory), so
  * this module, which also ships to the browser via xlsx-export, doesn't pull
  * in the regex engines.
  */
@@ -1712,7 +1712,12 @@ export function generateCustom(
         row[field.name] = value;
         nearMisses.push({ row: rowIndex + 1, field: field.name, value, reason });
       } else if (regex) {
-        const value = regex(() => rng.float());
+        let value: string | null;
+        try {
+          value = regex(() => rng.float());
+        } catch (e) {
+          throw new CustomFieldError(field.name, e instanceof Error ? e.message : String(e));
+        }
         if (value === null) throw new CustomFieldError(field.name, `couldn't generate a value for row ${rowIndex + 1}`);
         row[field.name] = value;
       } else {

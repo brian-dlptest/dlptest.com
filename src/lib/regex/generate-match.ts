@@ -15,7 +15,7 @@
 //      (a|aa){40}\x62 hung the public MCP tool. RE2 runs in linear time.
 
 import { DLP_PATTERNS } from "./dlp-patterns";
-import { runMatch } from "./engines";
+import { compileRe2 } from "./engines";
 
 export interface GenerateMatchResult {
   ok: boolean;
@@ -29,6 +29,7 @@ export interface GenerateMatchResult {
 
 const MAX_COUNT = 25;
 const MAX_LENGTH = 2_000; // generated-string safety cap
+const MAX_PATTERN = 1_000; // what the regex_generate_matches tool documents
 
 // ─── Tiny seeded RNG (mulberry32) for per-sample variety ─────────────────────
 function makeRng(seed: number): () => number {
@@ -191,7 +192,38 @@ function parse(pattern: string): Node {
 const MAX_STEPS = 20_000;
 interface Budget { left: number }
 
-function generate(node: Node, rng: () => number, budget: Budget = { left: MAX_STEPS }): string {
+// MAX_STEPS bounds one value. This bounds a whole request, which can ask for 20
+// Custom Regex fields of 500 rows with up to 20 tries per value. It counts work
+// instead of time because a Worker's clock stands still while code runs. The
+// weights are measured: the slowest patterns hit the limit after 1 to 2 seconds,
+// and every pattern in our own library fits 20 fields of 500 rows.
+const MAX_WORK = 200_000_000;
+const WORK_PER_STEP = 40;
+const WORK_PER_INSTRUCTION = 200; // compiling, per RE2 instruction
+
+class TooMuchWork extends Error {}
+
+function spend(work: Budget, amount: number): void {
+  work.left -= amount;
+  if (work.left < 0) {
+    throw new TooMuchWork("this pattern takes too much work to generate from: use smaller {n,m} repeats or fewer rows");
+  }
+}
+
+/** One value from the pattern, charged to `work`. Null when it repeats too many times. */
+function generateWithin(ast: Node, rng: () => number, work: Budget): string | null {
+  const steps = { left: MAX_STEPS };
+  let value: string | null = null;
+  try {
+    value = generate(ast, rng, steps);
+  } catch {
+    // Out of steps. The work still counts.
+  }
+  spend(work, (MAX_STEPS - steps.left) * WORK_PER_STEP);
+  return value;
+}
+
+function generate(node: Node, rng: () => number, budget: Budget): string {
   if (--budget.left < 0) throw new Unsupported("the pattern repeats too many times to generate from");
   switch (node.t) {
     case "seq":
@@ -249,11 +281,21 @@ export const MAX_CUSTOM_PATTERN_LENGTH = 200;
 const CUSTOM_VALUE_MAX_LENGTH = 200;
 const CUSTOM_ATTEMPTS = 20;
 
+/** `next` returns null when it can't produce a value, and throws when the work budget is spent. */
 export type MatchGenerator =
   | { ok: true; next: (rand: () => number) => string | null }
   | { ok: false; error: string };
 
-export function makeMatchGenerator(pattern: string): MatchGenerator {
+/**
+ * A generator factory whose fields all draw on one work budget. Make a new one
+ * per dataset: `generateCustom(fields, count, seed, { regex: matchGeneratorFactory() })`.
+ */
+export function matchGeneratorFactory(): (pattern: string) => MatchGenerator {
+  const work = { left: MAX_WORK };
+  return (pattern) => makeMatchGenerator(pattern, work);
+}
+
+function makeMatchGenerator(pattern: string, work: Budget): MatchGenerator {
   if (!pattern) return { ok: false, error: "enter a regex pattern" };
   if (pattern.length > MAX_CUSTOM_PATTERN_LENGTH) {
     return { ok: false, error: `pattern is longer than ${MAX_CUSTOM_PATTERN_LENGTH} characters` };
@@ -265,34 +307,37 @@ export function makeMatchGenerator(pattern: string): MatchGenerator {
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
-  const compiled = runMatch("re2", pattern, "", "", { maxMatches: 1 });
-  if (!compiled.ok) return { ok: false, error: compiled.error ?? "pattern doesn't compile" };
+  const compiled = compileRe2(pattern);
+  if (!compiled.ok) return { ok: false, error: compiled.error };
 
   // Anchored, so the pattern has to account for the whole value. "The first match spans
   // the string" isn't the same test: for a|ab the first match in "ab" is "a", and for a
   // lazy \d{2,5}? it's the first two digits, so those values were thrown away.
-  const anchored = `^(?:${pattern})$`;
-  const matchesWhole = (s: string): boolean => {
-    const r = runMatch("re2", anchored, "", s, { maxMatches: 1, maxInputLength: CUSTOM_VALUE_MAX_LENGTH });
-    return r.ok && r.matches.length > 0;
-  };
+  // Compiled once here, not per value: compiling costs far more than matching.
+  const anchored = compileRe2(`^(?:${pattern})$`);
+  if (!anchored.ok) return { ok: false, error: anchored.error };
 
   const next = (rand: () => number): string | null => {
     for (let attempt = 0; attempt < CUSTOM_ATTEMPTS; attempt++) {
-      let s: string;
-      try {
-        s = generate(ast, rand);
-      } catch {
-        return null;
-      }
-      if (s.length > 0 && s.length <= CUSTOM_VALUE_MAX_LENGTH && matchesWhole(s)) return s;
+      const s = generateWithin(ast, rand, work);
+      if (s === null) return null;
+      if (s.length === 0 || s.length > CUSTOM_VALUE_MAX_LENGTH) continue;
+      spend(work, anchored.size * s.length);
+      if (anchored.test(s)) return s;
     }
     return null;
   };
 
   // Prove the pattern can produce a value before anyone builds a dataset on it.
   // A throwaway stream, so the caller's seeded stream is untouched.
-  if (next(makeRng(1)) === null) {
+  let proof: string | null;
+  try {
+    spend(work, anchored.size * WORK_PER_INSTRUCTION);
+    proof = next(makeRng(1));
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+  if (proof === null) {
     return {
       ok: false,
       error: `couldn't generate a value that fully matches this pattern (keep it to literals, classes like [A-Z] or \\d, groups, | and {n,m}; values are capped at ${CUSTOM_VALUE_MAX_LENGTH} characters)`,
@@ -312,13 +357,13 @@ export function generateMatchingStrings(
   if (!pattern) {
     return { ok: false, error: "pattern is required", source: null, samples: [], ...base };
   }
+  if (pattern.length > MAX_PATTERN) {
+    return { ok: false, error: `pattern exceeds ${MAX_PATTERN} characters`, source: null, samples: [], ...base };
+  }
 
-  const verify = (s: string): boolean => {
-    // A non-anchored pattern can match a substring; require the WHOLE generated
-    // string to be produced by the pattern by checking it matches.
-    const r = runMatch("re2", pattern, flags.replace(/g/g, ""), s, { maxMatches: 1 });
-    return r.ok && r.matches.length > 0;
-  };
+  const compiled = compileRe2(pattern, flags);
+  const verify = (s: string): boolean => compiled.ok && compiled.test(s);
+  const work = { left: MAX_WORK };
 
   // Tier 2 generic generation (preferred — gives variety), with verification.
   let ast: Node | null = null;
@@ -330,13 +375,18 @@ export function generateMatchingStrings(
   }
 
   const samples: string[] = [];
-  if (ast) {
+  if (ast && compiled.ok) {
     for (let attempt = 0; attempt < n * 8 && samples.length < n; attempt++) {
-      let s: string;
+      let s: string | null;
       try {
-        s = generate(ast, makeRng(0x9e3779b9 ^ (attempt + 1)));
+        s = generateWithin(ast, makeRng(0x9e3779b9 ^ (attempt + 1)), work);
+        if (s !== null && s.length <= MAX_LENGTH) spend(work, compiled.size * s.length);
       } catch (e) {
         unsupported = e instanceof Error ? e.message : String(e);
+        break;
+      }
+      if (s === null) {
+        unsupported = "the pattern repeats too many times to generate from";
         break;
       }
       if (s.length > MAX_LENGTH) continue;

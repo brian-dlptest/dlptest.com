@@ -9,7 +9,7 @@
  * Loads the real src/lib/news-content.ts, which relies on Node's type stripping
  * (on by default from 22.18; CI uses the latest 22.x).
  */
-import { parseFrontmatter } from "@astrojs/markdown-remark";
+import { createMarkdownProcessor, parseFrontmatter } from "@astrojs/markdown-remark";
 
 import {
   editsHash,
@@ -19,6 +19,8 @@ import {
   normalizeEdits,
   renderMarkdown,
 } from "../../src/lib/news-content.ts";
+import { toJsonLd } from "../../src/lib/json-ld.ts";
+import { isSafeUrl, rehypeSafeLinks } from "../../src/lib/rehype-safe-links.mjs";
 
 let fail = 0;
 function check(name, got, want) {
@@ -167,6 +169,38 @@ check(
   await editsHash({ ...row, ...a }),
   await editsHash(a),
 );
+
+// Unsafe links are dropped when the Markdown is rendered, whatever the disguise.
+const markdown = await createMarkdownProcessor({ rehypePlugins: [rehypeSafeLinks] });
+const rendered = async (md) => (await markdown.render(md)).code;
+for (const [name, md] of [
+  ["javascript: link", "[x](javascript:alert(1))"],
+  ["mixed-case scheme", "[x](JaVaScRiPt:alert(1))"],
+  ["entity-encoded scheme", "[x](java&#115;cript:alert(1))"],
+  ["reference link", "[x][r]\n\n[r]: javascript:alert(1)"],
+  ["data: link", "[x](data:text/html,<b>x</b>)"],
+  ["vbscript: link", "[x](vbscript:msgbox)"],
+  ["javascript: image", "![x](javascript:alert(1))"],
+]) {
+  check(`${name} has no URL once rendered`, /(href|src)=/.test(await rendered(md)), false);
+}
+check("https link kept", (await rendered("[x](https://example.com/a?b=c:d)")).includes('href="https://example.com/a?b=c:d"'), true);
+check(
+  "relative, anchor, mailto and tel URLs are safe",
+  ["/sample-data/", "#top", "page/a:b", "mailto:a@example.com", "tel:+15555550100", "//example.com"].map(isSafeUrl),
+  [true, true, true, true, true, true],
+);
+// Browsers skip these characters when they read the scheme.
+check(
+  "whitespace and control characters don't hide a scheme",
+  ["java\nscript:alert(1)", " javascript:alert(1)", "\u0001javascript:alert(1)", "java\tscript\r:alert(1)"].map(isSafeUrl),
+  [false, false, false, false],
+);
+
+// A title can't close the structured-data <script> tag, and still reads back the same.
+const hostile = { headline: "x</script><script>alert(1)</script><!--" };
+check("no < in structured data", toJsonLd(hostile).includes("<"), false);
+check("structured data parses back unchanged", JSON.parse(toJsonLd(hostile)), hostile);
 
 if (fail) {
   console.error(`\n${fail} check(s) failed`);

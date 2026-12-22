@@ -52,6 +52,12 @@ export interface RunOptions {
   maxMatches?: number;
   maxInputLength?: number;
   maxPatternLength?: number;
+  /**
+   * RE2 only: the most `program size x text length` to run. RE2 never backtracks,
+   * but its time still grows with both, and {n,m} repeats let a short pattern
+   * compile to a very large program.
+   */
+  maxWork?: number;
 }
 
 export interface ReplaceResult {
@@ -114,7 +120,7 @@ export function runMatch(
   }
 
   return engine === "re2"
-    ? runRe2(pattern, flags, text, global, maxMatches)
+    ? runRe2(pattern, flags, text, global, maxMatches, opts.maxWork)
     : runEcma(pattern, flags, text, global, maxMatches);
 }
 
@@ -213,12 +219,16 @@ function runRe2(
   text: string,
   global: boolean,
   maxMatches: number,
+  maxWork = Infinity,
 ): MatchResult {
   let compiled: RE2JS;
   try {
     compiled = RE2JS.compile(pattern, re2Flags(flags));
   } catch (e) {
     return fail("re2", global, errMessage(e));
+  }
+  if (compiled.programSize() * text.length > maxWork) {
+    return fail("re2", global, "this pattern is too large for this much text: use smaller {n,m} repeats or less text");
   }
 
   let matcher: ReturnType<RE2JS["matcher"]>;
@@ -271,6 +281,23 @@ function runRe2(
   }
 
   return { ok: true, error: null, engine: "re2", global, matches, truncated };
+}
+
+/**
+ * Compile once and test many strings, for callers that check generated values
+ * against one pattern. runMatch() compiles on every call, which costs far more
+ * than the match when the pattern is large.
+ */
+export function compileRe2(
+  pattern: string,
+  flags = "",
+): { ok: true; size: number; test: (text: string) => boolean } | { ok: false; error: string } {
+  try {
+    const re = RE2JS.compile(pattern, re2Flags(flags));
+    return { ok: true, size: re.programSize(), test: (text) => re.test(text) };
+  } catch (e) {
+    return { ok: false, error: errMessage(e) };
+  }
 }
 
 // ─── Substitution / replace ──────────────────────────────────────────────────

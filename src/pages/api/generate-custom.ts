@@ -6,7 +6,7 @@ import {
   FIELD_TYPE_DEFS,
 } from "@/lib/data-generator";
 import type { GenerateResult } from "@/lib/data-generator";
-import { makeMatchGenerator } from "@/lib/regex/generate-match";
+import { matchGeneratorFactory } from "@/lib/regex/generate-match";
 import type { CustomField, FieldTypeKey, CardTypeName } from "@/lib/data-generator";
 import { buildExcelLikeXlsx } from "@/lib/xlsx-export";
 import {
@@ -34,10 +34,13 @@ function percent(raw: unknown): number {
 }
 
 export const POST: APIRoute = async ({ request }) => {
-  let body: Record<string, unknown>;
+  let body: Record<string, unknown> | null;
   try {
-    body = (await request.json()) as Record<string, unknown>;
+    body = (await request.json()) as Record<string, unknown> | null;
   } catch {
+    body = null;
+  }
+  if (!body || typeof body !== "object") {
     return Response.json({ ok: false, error: "bad_request" }, { status: 400 });
   }
 
@@ -66,7 +69,7 @@ export const POST: APIRoute = async ({ request }) => {
     const blankPct = percent(field["blankPct"]);
     const nearMissPct = percent(field["nearMissPct"]);
     const rawPattern = field["pattern"];
-    // Not truncated here: makeMatchGenerator rejects an over-long pattern with a clear
+    // Not truncated here: the generator rejects an over-long pattern with a clear
     // message, where a silently shortened one would generate from a different regex.
     const pattern = type === "custom-regex" && typeof rawPattern === "string" ? rawPattern : undefined;
     const rawDelim = field["delimiter"];
@@ -109,7 +112,7 @@ export const POST: APIRoute = async ({ request }) => {
 
   let result: GenerateResult;
   try {
-    result = generateCustom(fields, count, seed, { regex: makeMatchGenerator });
+    result = generateCustom(fields, count, seed, { regex: matchGeneratorFactory() });
   } catch (e) {
     if (e instanceof CustomFieldError) {
       return Response.json({ ok: false, error: "invalid_field", message: e.message }, { status: 400 });
