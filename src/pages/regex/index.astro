@@ -784,7 +784,7 @@ const FLAGS: { flag: string; label: string; title: string }[] = [
         pcreReady = true;
       } catch {
         if (seq === renderSeq) {
-          summary.textContent = "Failed to load the PCRE engine.";
+          summary.textContent = "Couldn't load the PCRE engine. Click Copy link to keep your pattern, then refresh the page.";
           summary.className = "match-summary is-error";
         }
         return;
