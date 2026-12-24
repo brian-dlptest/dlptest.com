@@ -38,6 +38,7 @@
     "wrangler": "^4.176.0"
   },
   "overrides": {
+    "css-select": "^7.0.0",
     "sharp": "^0.35.5"
   }
 }
