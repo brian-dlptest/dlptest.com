@@ -1,16 +1,19 @@
-import { MAX_FILE_BYTES, receiptFor } from "./protocol";
-import { matches, readAnswer, socketMessages, split, type Attempt } from "./verdict";
+import { MAX_FILE_BYTES, receiptFor, timeLimit } from "./protocol";
+import {
+  harmlessText,
+  matches,
+  readAnswer,
+  socketMessages,
+  split,
+  timedOut,
+  type Attempt,
+  type Sent,
+} from "./verdict";
 
 // The ways the Web Upload Test sends data. Each one goes out the way real sites
 // do it, so don't "simplify" them into one fetch call.
 
 export const ENDPOINT = "/api/upload-test/";
-
-/**
- * How long to wait for an answer. Long, because some endpoint agents hold the
- * request while they ask the user to justify it.
- */
-export const TIMEOUT_MS = 60_000;
 
 /** WebSocket frames for a big file. Small uploads go in one. */
 const FRAME_BYTES = 512 * 1024;
@@ -20,9 +23,6 @@ export interface Payload {
   file: File;
 }
 
-/** `bytes` is what has to arrive for the upload to count as untouched. */
-type Sent = { bytes: Uint8Array; attempt: Attempt };
-
 export interface UploadMethod {
   id: string;
   name: string;
@@ -31,8 +31,7 @@ export interface UploadMethod {
   send(payload: Payload, signal: AbortSignal): Promise<Sent>;
 }
 
-const NO_ANSWER = "No answer came back.";
-const TIMED_OUT = "No answer after 60 seconds.";
+const NO_ANSWER: Attempt = { kind: "stopped", how: "No answer came back." };
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 const fileBytes = async (file: Blob) => new Uint8Array(await file.arrayBuffer());
@@ -44,21 +43,23 @@ function wsUrl(path: string): string {
 }
 
 /**
- * `signal` plus the time limit. Done by hand because AbortSignal.any is missing
- * from older browsers, where calling it would look like a blocked upload.
+ * `signal` plus the time limit for sending `size` bytes. Done by hand because
+ * AbortSignal.any is missing from older browsers, where calling it would look
+ * like a blocked upload.
  */
-export function withDeadline(signal: AbortSignal) {
+export function withDeadline(signal: AbortSignal, size: number) {
+  const limit = timeLimit(size);
   const controller = new AbortController();
-  let timedOut = false;
+  let expired = false;
   const abort = () => controller.abort(signal.reason);
   const timer = setTimeout(() => {
-    timedOut = true;
+    expired = true;
     controller.abort();
-  }, TIMEOUT_MS);
+  }, limit);
   signal.addEventListener("abort", abort);
   return {
     signal: controller.signal,
-    whyStopped: () => (timedOut ? TIMED_OUT : NO_ANSWER),
+    stopped: () => (expired ? timedOut(limit) : NO_ANSWER),
     clear() {
       clearTimeout(timer);
       signal.removeEventListener("abort", abort);
@@ -66,8 +67,8 @@ export function withDeadline(signal: AbortSignal) {
   };
 }
 
-async function post(init: RequestInit, signal: AbortSignal): Promise<Attempt> {
-  const deadline = withDeadline(signal);
+async function post(init: RequestInit, size: number, signal: AbortSignal): Promise<Attempt> {
+  const deadline = withDeadline(signal, size);
   try {
     const res = await fetch(ENDPOINT, {
       method: "POST",
@@ -78,22 +79,22 @@ async function post(init: RequestInit, signal: AbortSignal): Promise<Attempt> {
     return readAnswer(res.status, res.headers.get("content-type") ?? "", await res.text());
   } catch {
     signal.throwIfAborted();
-    return { kind: "stopped", how: deadline.whyStopped() };
+    return deadline.stopped();
   } finally {
     deadline.clear();
   }
 }
 
-function xhr(body: FormData, signal: AbortSignal): Promise<Attempt> {
+function xhr(body: FormData, size: number, signal: AbortSignal): Promise<Attempt> {
   return new Promise((resolve, reject) => {
     const req = new XMLHttpRequest();
     const abort = () => req.abort();
     req.open("POST", ENDPOINT);
-    req.timeout = TIMEOUT_MS;
+    req.timeout = timeLimit(size);
     req.onload = () =>
       resolve(readAnswer(req.status, req.getResponseHeader("content-type") ?? "", req.responseText));
-    req.onerror = () => resolve({ kind: "stopped", how: NO_ANSWER });
-    req.ontimeout = () => resolve({ kind: "stopped", how: TIMED_OUT });
+    req.onerror = () => resolve(NO_ANSWER);
+    req.ontimeout = () => resolve(timedOut(req.timeout));
     req.onabort = () => reject(signal.reason);
     req.onloadend = () => signal.removeEventListener("abort", abort);
     signal.addEventListener("abort", abort);
@@ -122,7 +123,9 @@ export function overSocket(
       cleanUp();
       reject(signal.reason);
     };
-    const timer = setTimeout(() => finish({ kind: "stopped", how: TIMED_OUT }), TIMEOUT_MS);
+    const size = messages.reduce((sum, m) => sum + (typeof m === "string" ? m.length : m.byteLength), 0);
+    const limit = timeLimit(size);
+    const timer = setTimeout(() => finish(timedOut(limit)), limit);
     const cleanUp = () => {
       clearTimeout(timer);
       signal.removeEventListener("abort", abort);
@@ -180,7 +183,7 @@ export const METHODS: UploadMethod[] = [
     uses: "text",
     send: async ({ text }, signal) => ({
       bytes: utf8(text),
-      attempt: await post({ body: new URLSearchParams({ message: text }) }, signal),
+      attempt: await post({ body: new URLSearchParams({ message: text }) }, text.length, signal),
     }),
   },
   {
@@ -190,7 +193,7 @@ export const METHODS: UploadMethod[] = [
     uses: "file",
     send: async ({ file }, signal) => ({
       bytes: await fileBytes(file),
-      attempt: await post({ body: fileForm(file) }, signal),
+      attempt: await post({ body: fileForm(file) }, file.size, signal),
     }),
   },
   {
@@ -200,7 +203,7 @@ export const METHODS: UploadMethod[] = [
     uses: "file",
     send: async ({ file }, signal) => ({
       bytes: await fileBytes(file),
-      attempt: await xhr(fileForm(file), signal),
+      attempt: await xhr(fileForm(file), file.size, signal),
     }),
   },
   {
@@ -210,7 +213,11 @@ export const METHODS: UploadMethod[] = [
     uses: "text",
     send: async ({ text }, signal) => ({
       bytes: utf8(text),
-      attempt: await post({ body: text, headers: { "Content-Type": "text/plain" } }, signal),
+      attempt: await post(
+        { body: text, headers: { "Content-Type": "text/plain" } },
+        text.length,
+        signal,
+      ),
     }),
   },
   {
@@ -222,6 +229,7 @@ export const METHODS: UploadMethod[] = [
       bytes: utf8(text),
       attempt: await post(
         { body: JSON.stringify({ message: text }), headers: { "Content-Type": "application/json" } },
+        text.length,
         signal,
       ),
     }),
@@ -236,7 +244,11 @@ export const METHODS: UploadMethod[] = [
       const body = JSON.stringify({ file: { name: file.name, data: toBase64(bytes) } });
       return {
         bytes,
-        attempt: await post({ body, headers: { "Content-Type": "application/json" } }, signal),
+        attempt: await post(
+          { body, headers: { "Content-Type": "application/json" } },
+          body.length,
+          signal,
+        ),
       };
     },
   },
@@ -247,7 +259,7 @@ export const METHODS: UploadMethod[] = [
     uses: "file",
     send: async ({ file }, signal) => ({
       bytes: await fileBytes(file),
-      attempt: await post({ method: "PUT", body: file }, signal),
+      attempt: await post({ method: "PUT", body: file }, file.size, signal),
     }),
   },
   {
@@ -267,6 +279,7 @@ export const METHODS: UploadMethod[] = [
               "X-Upload-Part": `${i + 1}/${pieces.length}`,
             },
           },
+          piece.byteLength,
           signal,
         );
         // Stop at the first piece that didn't make it whole, like a real
@@ -292,7 +305,10 @@ export const METHODS: UploadMethod[] = [
       }
       const blob = await new Response(file.stream().pipeThrough(new CompressionStream("gzip"))).blob();
       const zipped = new File([blob], `${file.name}.gz`, { type: "application/gzip" });
-      return { bytes: await fileBytes(zipped), attempt: await post({ body: fileForm(zipped) }, signal) };
+      return {
+        bytes: await fileBytes(zipped),
+        attempt: await post({ body: fileForm(zipped) }, zipped.size, signal),
+      };
     },
   },
   {
@@ -317,10 +333,12 @@ export const METHODS: UploadMethod[] = [
   },
 ];
 
-const HARMLESS = "Hello from DLP Test. There is nothing sensitive in this message.";
-
-export function harmlessPayload(): Payload {
-  return { text: HARMLESS, file: new File([HARMLESS], "hello.txt", { type: "text/plain" }) };
+/** A stand-in for `payload` with nothing sensitive in it, and just as big. */
+export function harmlessPayload(payload: Payload): Payload {
+  return {
+    text: harmlessText(utf8(payload.text).byteLength),
+    file: new File([harmlessText(payload.file.size)], "hello.txt", { type: "text/plain" }),
+  };
 }
 
 /**

@@ -5,6 +5,7 @@ import {
   MAX_CHAT_BYTES,
   crc32,
   receiptFor,
+  timeLimit,
   toHex,
   type ChatEvent,
   type Receipt,
@@ -153,8 +154,11 @@ export async function sendSlowly(
 
 // ── WebSocket ───────────────────────────────────────────────────────────────
 
-/** Close a socket nobody is using, so an open tab can't hold one forever. */
-const SOCKET_LIFETIME_MS = 90_000;
+/**
+ * Close a socket nobody is using, so an open tab can't hold one forever. Longer
+ * than the page ever waits, or closing it would look like a DLP block.
+ */
+const SOCKET_LIFETIME_MS = timeLimit(MAX_BODY_BYTES) + 30_000;
 
 export function isUpgrade(request: Request): boolean {
   return request.headers.get("Upgrade")?.toLowerCase() === "websocket";
