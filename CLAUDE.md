@@ -111,7 +111,8 @@ Engine choice rationale: only PCRE needs WASM (browser-only, lazy); ECMAScript a
 `/upload-test/` sends the same fake data 11 ways (form, multipart, XHR, plain text, JSON, base64, PUT, split, gzip, WebSocket text and binary) and shows which got through, plus an AI chat test with no AI behind it. Code is in `src/lib/upload-test/`; endpoints are `/api/upload-test/` and `/api/upload-test/chat/`.
 
 - **The server answers with size and CRC-32 only, never the content.** Otherwise a DLP that reads responses could fire on the answer and make an upload that got through look blocked. The one exception: the chat sends a prompt back when its checksum shows it changed, so people can see what was redacted. CRC-32 because `crypto.subtle` doesn't exist over `http://`.
-- **"Blocked" needs a control.** When an upload doesn't arrive, the page sends harmless text the same way. If that arrives, it's "Blocked". If it doesn't, it's "Method blocked". The logic is `judge()` in `verdict.ts`.
+- **"Blocked" needs a control.** When an upload doesn't arrive, the page sends harmless text of the same size the same way. If that arrives, it's "Blocked". If it doesn't, it's "Method blocked". The logic is `judge()` in `verdict.ts`.
+- **The control has to be the same size.** A tiny one gets through a slow connection that a 10 MB file can't, which used to show as "Blocked". The time limit grows with the upload (`timeLimit()`), and a timeout only counts as blocked when the harmless text was quick. Otherwise it's "Timed out". The server's socket lifetime has to stay longer than the longest `timeLimit()`.
 - **Our own errors must reach the page as a `Refusal`,** on the WebSocket too. A bare close or a cut connection reads as a DLP block.
 - Nothing is logged, stored, or forwarded. The page says so, so keep it true.
 - `npm run upload:test` (part of `npm run check`) covers the verdicts. `verdict.ts`, `receive.ts`, and `protocol.ts` have to stay strip-safe for it.

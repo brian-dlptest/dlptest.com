@@ -9,11 +9,11 @@
  * scripts/generator.test.mjs. The WebSocket and fetch code needs a browser and
  * a Worker, so it isn't covered here.
  */
-import { crc32 as nodeCrc32 } from "node:zlib";
+import { crc32 as nodeCrc32, gzipSync } from "node:zlib";
 
-import { crc32, receiptFor, toHex } from "../src/lib/upload-test/protocol.ts";
+import { MAX_BODY_BYTES, crc32, receiptFor, timeLimit, toHex } from "../src/lib/upload-test/protocol.ts";
 import { chatReply, extractContent, isForeignOrigin, parseChat } from "../src/lib/upload-test/receive.ts";
-import { judge, readAnswer, socketMessages, split } from "../src/lib/upload-test/verdict.ts";
+import { harmlessText, judge, readAnswer, socketMessages, split, timedOut } from "../src/lib/upload-test/verdict.ts";
 
 let fail = 0;
 function check(name, ok, detail = "") {
@@ -70,12 +70,15 @@ check("our own error is told apart", readAnswer(413, JSON_TYPE, '{"ok":false,"er
 const arrived = { kind: "arrived", receipt: receiptFor(sent) };
 const stopped = { kind: "stopped", how: "No answer came back." };
 let harmlessSends = 0;
-const harmless = (attempt) => async () => {
-  harmlessSends += 1;
-  return attempt;
-};
-async function verdict(attempt, control) {
-  return (await judge(sent, attempt, harmless(control))).outcome;
+/** `took` is how long the harmless text takes, in ms. `size` is how much of it was sent. */
+async function verdict(attempt, control, took = 200, size = sent.byteLength) {
+  let clock = 0;
+  const sendHarmless = async () => {
+    harmlessSends += 1;
+    clock += took;
+    return { bytes: new Uint8Array(size), attempt: control };
+  };
+  return (await judge({ bytes: sent, attempt }, sendHarmless, () => clock)).outcome;
 }
 check("identical data got through", (await verdict(arrived, stopped)) === "through");
 const redacted = { kind: "arrived", receipt: receiptFor(utf8(content.replace("489-36-8350", "XXX-XX-XXXX"))) };
@@ -85,6 +88,44 @@ check("harmless text isn't sent unless the data was stopped", harmlessSends === 
 check("stopped, harmless text arrives: blocked", (await verdict(stopped, arrived)) === "blocked");
 check("stopped, harmless text stopped too: method blocked", (await verdict(stopped, stopped)) === "method");
 check("the browser can't do it: not tested", (await verdict({ kind: "unsupported", why: "" }, arrived)) === "skipped");
+
+// ─── Slow connections ────────────────────────────────────────────────────────
+// A slow upload and a DLP that swallows the request both end in a timeout.
+
+const gaveUp = timedOut(60_000);
+check("timed out, harmless text is quick: blocked", (await verdict(gaveUp, arrived)) === "blocked");
+check("timed out, harmless text times out too: can't tell", (await verdict(gaveUp, gaveUp)) === "timeout");
+check("timed out, harmless text only just makes it: can't tell", (await verdict(gaveUp, arrived, 55_000)) === "timeout");
+check(
+  "timed out, harmless text was smaller and slow for its size: can't tell",
+  (await verdict(gaveUp, arrived, 20_000, sent.byteLength / 4)) === "timeout",
+);
+// The WebSocket case: 3 MB that won't compress, next to 3 MB of words that will.
+const zipLike = crypto.getRandomValues(new Uint8Array(65_536));
+const bigFile = Buffer.concat(Array.from({ length: 48 }, () => zipLike));
+async function bigVerdict(took) {
+  let clock = 0;
+  const sendHarmless = async () => {
+    clock += took;
+    return { bytes: utf8(harmlessText(bigFile.byteLength)), attempt: arrived };
+  };
+  return (await judge({ bytes: bigFile, attempt: gaveUp }, sendHarmless, () => clock)).outcome;
+}
+check("timed out, harmless text was quicker only because it compresses: can't tell", (await bigVerdict(15_000)) === "timeout");
+check("timed out, harmless text was quick even allowing for that: blocked", (await bigVerdict(2_000)) === "blocked");
+check("timed out, harmless text gets a block page: method blocked", (await verdict(gaveUp, stopped)) === "method");
+check("cut off right away, slow harmless text: still blocked", (await verdict(stopped, arrived, 55_000)) === "blocked");
+check("a small upload gets a minute", Math.round(timeLimit(500) / 1000) === 60);
+// 10 MB takes about 84 seconds to send at 1 Mbps.
+check("a 10 MB upload at 1 Mbps still leaves most of a minute to answer", timeLimit(10 * 1024 * 1024) > 84_000 + 50_000);
+check("the biggest upload still ends", timeLimit(MAX_BODY_BYTES) < 5 * 60_000);
+
+for (const size of [1, 64, 65, 500, 3_000_000]) {
+  check(`harmless text is ${size} bytes`, utf8(harmlessText(size)).byteLength === size);
+}
+check("harmless text has no digits in it", !/\d/.test(harmlessText(200_000)));
+const squashed = gzipSync(harmlessText(3_000_000)).byteLength;
+check("a big harmless file stays big when gzipped", squashed > 300_000, `${squashed} bytes`);
 
 // ─── Splitting ───────────────────────────────────────────────────────────────
 

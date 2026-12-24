@@ -31,6 +31,15 @@ export const MAX_BODY_BYTES = 15 * 1024 * 1024;
 /** Biggest chat request, prompt and JSON wrapper together. */
 export const MAX_CHAT_BYTES = 512 * 1024;
 
+/**
+ * How long the page waits for an answer, in ms. A minute, because some endpoint
+ * agents hold a request while they ask the user to justify it, plus the time it
+ * takes to send that many bytes at 1 Mbps.
+ */
+export function timeLimit(bytes: number): number {
+  return 60_000 + bytes / 125;
+}
+
 const TABLE = new Uint32Array(256);
 for (let n = 0; n < 256; n += 1) {
   let c = n;

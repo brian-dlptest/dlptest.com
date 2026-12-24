@@ -83,9 +83,10 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
   <h2>What the results mean</h2>
   <ul>
     <li><strong>Got through:</strong> the data arrived exactly as it was sent. If your DLP only monitors, check its console for an incident.</li>
-    <li><strong>Blocked:</strong> your data didn't arrive, but harmless text sent the same way did. So something read the content and stopped it.</li>
+    <li><strong>Blocked:</strong> your data didn't arrive, but harmless text of the same size did. So something read the content and stopped it.</li>
     <li><strong>Changed:</strong> something arrived, but it isn't what was sent. Some tools take out the sensitive part and let the rest go.</li>
     <li><strong>Method blocked:</strong> harmless text didn't get through this way either. The whole method is blocked or doesn't work on your network, so this doesn't tell you anything about your DLP policy.</li>
+    <li><strong>Timed out:</strong> no answer came back in time, and harmless text of the same size was slow or timed out too. Your connection may be too slow for that file. Try a smaller one.</li>
   </ul>
   <p>
     Each test adds a line with its name and a run ID to the top of the text, so you can match it
@@ -150,6 +151,11 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  /* Clears the sticky header when linked to. */
+  #ai-chat {
+    scroll-margin-top: 6rem;
   }
 
   .inputs {
@@ -247,6 +253,7 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
   }
 
   .result :global(.pill--method),
+  .result :global(.pill--timeout),
   .result :global(.pill--skipped) {
     color: var(--text-dim);
   }
@@ -318,7 +325,7 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
 </style>
 
 <script>
-  import { sendPrompt, type Transport } from "@/lib/upload-test/chat";
+  import { sendPrompt, type ChatHandlers, type Transport } from "@/lib/upload-test/chat";
   import {
     METHODS,
     fileProblem,
@@ -327,13 +334,14 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
     payloadFor,
     type UploadMethod,
   } from "@/lib/upload-test/methods";
-  import { judge, type Outcome, type Verdict } from "@/lib/upload-test/verdict";
+  import { harmlessText, judge, type Outcome, type Sent, type Verdict } from "@/lib/upload-test/verdict";
 
   const LABELS: Record<Outcome, string> = {
     through: "Got through",
     blocked: "Blocked",
     changed: "Changed",
     method: "Method blocked",
+    timeout: "Timed out",
     error: "Server error",
     skipped: "Not tested",
   };
@@ -351,8 +359,14 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
   if (protocolNote) {
     protocolNote.textContent =
       location.protocol === "https:"
-        ? "This page loaded over HTTPS, so every test is encrypted. Load it over http:// to run the same tests in cleartext."
+        ? `This page loaded over HTTPS, so every test is encrypted. To run them in cleartext, type http://${location.host}/upload-test/ into the address bar. `
         : "This page loaded over http://, so every test goes out in cleartext.";
+    if (location.protocol === "https:") {
+      const help = document.createElement("a");
+      help.href = "/http-post/#keep-http";
+      help.textContent = "What to do if your browser switches it back";
+      protocolNote.append(help, ".");
+    }
   }
 
   function initUploads(root: HTMLElement) {
@@ -381,10 +395,9 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
       cell.textContent = "Sending…";
       try {
         const payload = payloadFor(method, runId, text.value, fileInput.files?.[0] ?? null);
-        const { bytes, attempt } = await method.send(payload, signal);
-        const verdict = await judge(bytes, attempt, async () => {
+        const verdict = await judge(await method.send(payload, signal), () => {
           cell.textContent = "Stopped. Checking with harmless text…";
-          return (await method.send(harmlessPayload(), signal)).attempt;
+          return method.send(harmlessPayload(payload), signal);
         });
         show(method.id, verdict);
         return verdict.outcome;
@@ -469,12 +482,16 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
       if (!content.trim() || send.disabled) return;
       const transport = new FormData(form).get("transport") as Transport;
       const { signal } = new AbortController();
+      const sendOver = async (text: string, handlers: ChatHandlers): Promise<Sent> => ({
+        bytes: new TextEncoder().encode(text),
+        attempt: await sendPrompt(text, transport, signal, handlers),
+      });
       bubble("you", content);
       const reply = bubble("reply", "");
       prompt.value = "";
       send.disabled = true;
       try {
-        const attempt = await sendPrompt(content, transport, signal, {
+        const sent = await sendOver(content, {
           onDelta(delta) {
             reply.append(delta);
             log.scrollTop = log.scrollHeight;
@@ -484,14 +501,14 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
             log.scrollTop = log.scrollHeight;
           },
         });
-        const verdict = await judge(new TextEncoder().encode(content), attempt, () =>
-          sendPrompt("Hello from DLP Test.", transport, signal, silent),
-        );
+        const verdict = await judge(sent, () => sendOver(harmlessText(sent.bytes.byteLength), silent));
         if (verdict.outcome === "blocked") {
           reply.textContent = "Your prompt didn't get here, but a harmless one did. Something read it and blocked it.";
         } else if (verdict.outcome === "method") {
           reply.textContent =
             "Your prompt didn't get here, and a harmless one didn't either. The whole chat is blocked or can't connect, so this doesn't tell you anything about your DLP policy.";
+        } else if (verdict.outcome === "timeout") {
+          reply.textContent = `${verdict.detail} This doesn't tell you anything about your DLP policy.`;
         } else if (verdict.outcome === "error") {
           reply.textContent = verdict.detail;
         }

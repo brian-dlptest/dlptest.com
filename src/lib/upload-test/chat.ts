@@ -47,13 +47,14 @@ async function overPost(
   signal: AbortSignal,
   handlers: ChatHandlers,
 ): Promise<Attempt> {
-  const deadline = withDeadline(signal);
+  const body = requestBody(prompt);
+  const deadline = withDeadline(signal, body.length);
   try {
     const res = await fetch(CHAT_ENDPOINT, {
       method: "POST",
       cache: "no-store",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      body: requestBody(prompt),
+      body,
       signal: deadline.signal,
     });
     const type = res.headers.get("content-type") ?? "";
@@ -76,7 +77,7 @@ async function overPost(
     return { kind: "stopped", how: "The answer was cut off." };
   } catch {
     signal.throwIfAborted();
-    return { kind: "stopped", how: deadline.whyStopped() };
+    return deadline.stopped();
   } finally {
     deadline.clear();
   }

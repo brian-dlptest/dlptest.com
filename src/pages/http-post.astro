@@ -52,7 +52,7 @@ curl -sS -X POST "http://dlptest.com/api/http-post/" \\
   </p>
   <p>Examples (use your own hostname for staging or production):</p>
   <pre><code>{curlExamples}</code></pre>
-  <h2>Keeping your browser on http://</h2>
+  <h2 id="keep-http">Keeping your browser on http://</h2>
   <p>
     This site doesn't enforce HSTS, so it never tells a browser to upgrade to HTTPS. Some
     browsers upgrade <code>http://</code> on their own anyway, even when you type it in,
@@ -60,10 +60,11 @@ curl -sS -X POST "http://dlptest.com/api/http-post/" \\
   </p>
   <ul>
     <li>
-      <strong>Chrome / Edge:</strong> a URL you type with <code>http://</code> loads in
-      cleartext by default. The address bar shows "Not Secure", which is your confirmation.
-      If you type the domain without <code>http://</code> it may try HTTPS first, so include
-      the prefix.
+      <strong>Chrome / Edge:</strong> type the whole address, including <code>http://</code>,
+      and it loads in cleartext by default. The address bar shows "Not Secure", which is your
+      confirmation. Links, bookmarks, and suggestions from the address bar can get switched to
+      HTTPS, so type it out. If Chrome still switches it, go to <code>chrome://settings/security</code> and look at "Always use secure connections". The
+      option that warns you for both public and private sites switches addresses you type too.
     </li>
     <li>
       <strong>Brave:</strong> upgrades <code>http://</code> URLs by default, even when you
@@ -114,6 +115,11 @@ curl -sS -X POST "http://dlptest.com/api/http-post/" \\
   </p>
 
   <style>
+  /* Clears the sticky header when linked to. */
+  #keep-http {
+    scroll-margin-top: 6rem;
+  }
+
     .intro {
       max-width: none;
     }
