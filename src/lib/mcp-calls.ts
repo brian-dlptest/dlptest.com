@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 
+import { loadDailyReport, type DailyReport } from "./daily-totals";
 import { TOOLS } from "./mcp/tools";
 import { cfFields, visitorHash } from "./visitor";
 
@@ -152,73 +153,41 @@ export interface McpSummary {
   countries: McpCountRow[];
 }
 
+const REPORT: DailyReport = {
+  name: "mcp",
+  table: "mcp_calls",
+  extra: "ok = 0",
+  lists: {
+    tool: { column: "tool", where: "g.method = 'tools/call'", limit: 40 },
+    method: { column: "method", limit: 30 },
+    client: { column: "client", where: "g.method = 'initialize'", limit: 20 },
+    agent: { column: "agent", limit: 20 },
+    network: { column: "as_org", limit: 20 },
+    country: { column: "country", limit: 20 },
+  },
+};
+
 /** The last `days` UTC days, today included (today is partial). */
 export async function loadMcpSummary(envName: string, days: number): Promise<McpSummary> {
-  const d = db();
-  const since = new Date(Date.now() - (days - 1) * 86_400_000).toISOString().slice(0, 10);
-  const where = "env = ?1 AND day >= ?2";
-  const counts =
-    "COUNT(*) AS calls, COUNT(DISTINCT day || visitor) AS callers, SUM(CASE WHEN ok = 0 THEN 1 ELSE 0 END) AS errors";
-  const top = (col: "method" | "tool" | "client" | "agent" | "as_org" | "country", extra: string, limit = 20) =>
-    d
-      .prepare(
-        `SELECT COALESCE(${col}, '(unknown)') AS key, ${counts}
-           FROM mcp_calls WHERE ${where} ${extra}
-          GROUP BY key ORDER BY calls DESC LIMIT ${limit}`,
-      )
-      .bind(envName, since);
-
-  const results = await d.batch([
-    d
-      .prepare(
-        `SELECT SUM(method = 'tools/call') AS toolCalls,
-                SUM(method = 'tools/call' AND ok = 0) AS toolErrors,
-                SUM(method = 'initialize') AS connections,
-                COUNT(DISTINCT day || visitor) AS dailyCallers
-           FROM mcp_calls WHERE ${where}`,
-      )
-      .bind(envName, since),
-    d
-      .prepare(
-        `SELECT day, SUM(method = 'tools/call') AS toolCalls, COUNT(DISTINCT visitor) AS callers
-           FROM mcp_calls WHERE ${where} GROUP BY day ORDER BY day`,
-      )
-      .bind(envName, since),
-    top("tool", "AND method = 'tools/call'", 40),
-    top("client", "AND method = 'initialize'"),
-    top("agent", ""),
-    top("as_org", ""),
-    top("country", ""),
-    top("method", "", 30),
-  ]);
-
-  const rows = <T,>(i: number) => (results[i].results ?? []) as T[];
-  const totals = rows<Record<string, number | null>>(0)[0] ?? {};
-  const n = (v: unknown) => Number(v ?? 0);
-  const countRows = (i: number) =>
-    rows<Record<string, unknown>>(i).map((r) => ({
-      key: String(r.key),
-      calls: n(r.calls),
-      callers: n(r.callers),
-      errors: n(r.errors),
-    }));
+  const { daily, perDay, lists } = await loadDailyReport(db(), REPORT, envName, days, ["method"]);
+  const rows = (list: string): McpCountRow[] =>
+    lists[list].map((r) => ({ key: r.key, calls: r.n, callers: r.people, errors: r.extra }));
+  const toolCallsOn = new Map(perDay.filter((r) => r.key === "tools/call").map((r) => [r.day, r.n]));
+  const total = (method: string) => lists.method.find((r) => r.key === method);
 
   return {
     days,
-    toolCalls: n(totals.toolCalls),
-    toolErrors: n(totals.toolErrors),
-    connections: n(totals.connections),
-    dailyCallers: n(totals.dailyCallers),
-    daily: rows<Record<string, unknown>>(1).map((r) => ({
-      day: String(r.day),
-      toolCalls: n(r.toolCalls),
-      callers: n(r.callers),
-    })),
-    tools: countRows(2),
-    clients: countRows(3),
-    agents: countRows(4),
-    networks: countRows(5),
-    countries: countRows(6),
-    methods: countRows(7),
+    toolCalls: total("tools/call")?.n ?? 0,
+    toolErrors: total("tools/call")?.extra ?? 0,
+    connections: total("initialize")?.n ?? 0,
+    // Callers are counted per day, so the window's total is the days added up.
+    dailyCallers: daily.reduce((sum, d) => sum + d.people, 0),
+    daily: daily.map((d) => ({ day: d.key, toolCalls: toolCallsOn.get(d.key) ?? 0, callers: d.people })),
+    tools: rows("tool"),
+    methods: rows("method"),
+    clients: rows("client"),
+    agents: rows("agent"),
+    networks: rows("network"),
+    countries: rows("country"),
   };
 }

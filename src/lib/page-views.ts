@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 
+import { loadDailyReport, type DailyReport } from "./daily-totals";
 import { cfFields, classifyUserAgent, visitorHash } from "./visitor";
 
 // First-party page views (D1 ANALYTICS_DB, schema in
@@ -92,58 +93,37 @@ export interface VisitorSummary {
   devices: CountRow[];
 }
 
+const REPORT: DailyReport = {
+  name: "views",
+  table: "page_views",
+  extra: "entry",
+  lists: {
+    path: { column: "path", limit: 25 },
+    referrer: { column: "referrer", where: "g.referrer IS NOT NULL", limit: 20 },
+    country: { column: "country", limit: 20 },
+    network: { column: "as_org", limit: 30 },
+    device: { column: "device", limit: 5 },
+  },
+};
+
 /** The last `days` UTC days, today included (today is partial). */
 export async function loadVisitorSummary(envName: string, days: number): Promise<VisitorSummary> {
-  const d = db();
-  const since = new Date(Date.now() - (days - 1) * 86_400_000).toISOString().slice(0, 10);
-  const where = "env = ?1 AND day >= ?2";
-  const counts = "COUNT(*) AS views, COUNT(DISTINCT day || visitor) AS visitors";
-  const top = (col: "path" | "referrer" | "country" | "as_org" | "device", limit: number, extra = "") =>
-    d
-      .prepare(
-        `SELECT COALESCE(${col}, '(unknown)') AS key, ${counts}
-           FROM page_views WHERE ${where} ${extra}
-          GROUP BY key ORDER BY visitors DESC, views DESC LIMIT ${limit}`,
-      )
-      .bind(envName, since);
+  const { daily, lists } = await loadDailyReport(db(), REPORT, envName, days);
+  const rows = (list: string): CountRow[] =>
+    lists[list].map((r) => ({ key: r.key, views: r.n, visitors: r.people }));
+  // Visitors are counted per day, so the window's totals are the days added up.
+  const sum = (key: "n" | "people" | "extra") => daily.reduce((total, d) => total + d[key], 0);
 
-  const results = await d.batch([
-    d.prepare(`SELECT ${counts}, SUM(entry) AS visits FROM page_views WHERE ${where}`).bind(envName, since),
-    d
-      .prepare(
-        `SELECT day, COUNT(*) AS views, COUNT(DISTINCT visitor) AS visitors, SUM(entry) AS visits
-           FROM page_views WHERE ${where} GROUP BY day ORDER BY day`,
-      )
-      .bind(envName, since),
-    top("path", 25),
-    top("referrer", 20, "AND referrer IS NOT NULL"),
-    top("country", 20),
-    top("as_org", 30),
-    top("device", 5),
-  ]);
-
-  const totals = (results[0].results[0] ?? {}) as { views?: number; visitors?: number; visits?: number };
-  const rows = (i: number): CountRow[] =>
-    (results[i].results as CountRow[]).map((r) => ({
-      key: String(r.key),
-      views: Number(r.views ?? 0),
-      visitors: Number(r.visitors ?? 0),
-    }));
   return {
     days,
-    pageViews: Number(totals.views ?? 0),
-    visits: Number(totals.visits ?? 0),
-    dailyVisitors: Number(totals.visitors ?? 0),
-    daily: (results[1].results as VisitorSummary["daily"]).map((r) => ({
-      day: String(r.day),
-      views: Number(r.views ?? 0),
-      visitors: Number(r.visitors ?? 0),
-      visits: Number(r.visits ?? 0),
-    })),
-    topPages: rows(2),
-    referrers: rows(3),
-    countries: rows(4),
-    networks: rows(5),
-    devices: rows(6),
+    pageViews: sum("n"),
+    visits: sum("extra"),
+    dailyVisitors: sum("people"),
+    daily: daily.map((d) => ({ day: d.key, views: d.n, visitors: d.people, visits: d.extra })),
+    topPages: rows("path"),
+    referrers: rows("referrer"),
+    countries: rows("country"),
+    networks: rows("network"),
+    devices: rows("device"),
   };
 }
