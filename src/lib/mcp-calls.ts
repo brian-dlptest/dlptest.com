@@ -10,19 +10,21 @@ import { cfFields, visitorHash } from "./visitor";
 //
 // Nothing a caller sends is stored except the method (only if it's a name from the
 // MCP spec), the tool name (only if it's one of ours) and the client name from
-// `initialize`. Arguments, results and error text never leave the request. Every
+// `initialize` or `server/discover`. Arguments, results and error text never leave the request. Every
 // query binds its values.
 
-// Every request method in the MCP spec (2025-06-18, plus tasks/* from 2025-11-25),
-// whether or not this server answers it. The server answers initialize, ping,
-// tools/list and tools/call; the rest get "method not found", and recording them by
+// Every request method in the MCP spec (2025-06-18 to 2026-07-28, plus its tasks
+// extension), whether or not this server answers it. The server answers initialize,
+// ping, server/discover, tools/list and tools/call; the rest get "method not found", and recording them by
 // name shows which ones clients want. The server-to-client ones (sampling, roots,
 // elicitation) are here because a confused client can still send them. Any other
 // string is stored as "other", and a request that isn't valid JSON-RPC (no method,
 // or jsonrpc isn't "2.0") as "(invalid)". Rows recorded before this list existed
-// stored both of those, and every unsupported method, as "other".
+// stored both of those, and every unsupported method, as "other", and
+// server/discover was "other" until the server supported it.
 const METHODS = new Set([
   "initialize",
+  "server/discover",
   "ping",
   "tools/list",
   "tools/call",
@@ -39,6 +41,8 @@ const METHODS = new Set([
   "tasks/result",
   "tasks/list",
   "tasks/cancel",
+  "tasks/update",
+  "subscriptions/listen",
   "sampling/createMessage",
   "roots/list",
   "elicitation/create",
@@ -75,8 +79,15 @@ export function describeCall(request: unknown, response: unknown): McpCall | nul
   }
 
   let client: string | null = null;
-  if (method === "initialize" && params.clientInfo && typeof params.clientInfo === "object") {
-    const name = (params.clientInfo as Record<string, unknown>).name;
+  const meta = params._meta && typeof params._meta === "object" ? (params._meta as Record<string, unknown>) : {};
+  const info =
+    method === "initialize"
+      ? params.clientInfo
+      : method === "server/discover"
+        ? meta["io.modelcontextprotocol/clientInfo"]
+        : null;
+  if (info && typeof info === "object") {
+    const name = (info as Record<string, unknown>).name;
     if (typeof name === "string") client = /^[\w .@()/+-]{1,60}$/.test(name) ? name : "(other)";
   }
 
@@ -139,7 +150,7 @@ export interface McpSummary {
   /** tools/call requests. */
   toolCalls: number;
   toolErrors: number;
-  /** initialize requests: a client connecting (most clients do this once per session). */
+  /** A client connecting: initialize, or server/discover from MCP 2026-07-28 clients. */
   connections: number;
   /** Sum of each day's distinct callers, across every method. */
   dailyCallers: number;
@@ -160,7 +171,7 @@ const REPORT: DailyReport = {
   lists: {
     tool: { column: "tool", where: "g.method = 'tools/call'", limit: 40 },
     method: { column: "method", limit: 30 },
-    client: { column: "client", where: "g.method = 'initialize'", limit: 20 },
+    client: { column: "client", where: "g.method IN ('initialize', 'server/discover')", limit: 20 },
     agent: { column: "agent", limit: 20 },
     network: { column: "as_org", limit: 20 },
     country: { column: "country", limit: 20 },
@@ -179,7 +190,7 @@ export async function loadMcpSummary(envName: string, days: number): Promise<Mcp
     days,
     toolCalls: total("tools/call")?.n ?? 0,
     toolErrors: total("tools/call")?.extra ?? 0,
-    connections: total("initialize")?.n ?? 0,
+    connections: (total("initialize")?.n ?? 0) + (total("server/discover")?.n ?? 0),
     // Callers are counted per day, so the window's total is the days added up.
     dailyCallers: daily.reduce((sum, d) => sum + d.people, 0),
     daily: daily.map((d) => ({ day: d.key, toolCalls: toolCallsOn.get(d.key) ?? 0, callers: d.people })),

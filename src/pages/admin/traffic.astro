@@ -109,14 +109,14 @@ const mcpTables: { title: string; hint?: string; rows: McpCountRow[]; mono?: boo
       { title: "Tools", rows: mcp.tools, mono: true, count: "Calls" },
       {
         title: "Methods",
-        hint: "Every request, by JSON-RPC method. The server answers initialize, ping, tools/list and tools/call; any other method is an error. \"other\" is a method that isn't in the MCP spec, and \"(invalid)\" a request that isn't valid JSON-RPC.",
+        hint: "Every request, by JSON-RPC method. The server answers initialize, server/discover, ping, tools/list and tools/call; any other method is an error. \"other\" is a method that isn't in the MCP spec, and \"(invalid)\" a request that isn't valid JSON-RPC.",
         rows: mcp.methods,
         mono: true,
         count: "Requests",
       },
       {
         title: "Clients",
-        hint: "The name a client sends when it connects (initialize). Most connect once per session.",
+        hint: "The name a client sends when it connects: initialize, or server/discover from newer clients. Most connect once per session.",
         rows: mcp.clients,
         count: "Connects",
       },
@@ -510,7 +510,7 @@ const windows: { h: number; label: string }[] = [
               <div class="card">
                 <div class="k">Connects</div>
                 <div class="v">{nf.format(mcp.connections)}</div>
-                <div class="sub">initialize requests</div>
+                <div class="sub">initialize or server/discover</div>
               </div>
               <div class={`card ${mcp.toolCalls > 0 && mcp.toolErrors / mcp.toolCalls > 0.2 ? "card--alert" : ""}`}>
                 <div class="k">Tool errors</div>

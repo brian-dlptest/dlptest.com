@@ -38,6 +38,9 @@ export const ERR = {
   METHOD_NOT_FOUND: -32601,
   INVALID_PARAMS: -32602,
   INTERNAL: -32603,
+  // Defined by the MCP spec from 2026-07-28.
+  HEADER_MISMATCH: -32020,
+  UNSUPPORTED_PROTOCOL_VERSION: -32022,
 } as const;
 
 export function success(id: JsonRpcId, result: unknown): JsonRpcSuccess {
