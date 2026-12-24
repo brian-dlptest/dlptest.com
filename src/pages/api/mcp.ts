@@ -2,17 +2,20 @@ import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 
 import { describeCall, recordMcpCalls, type McpCall } from "@/lib/mcp-calls";
-import { handleRpc } from "@/lib/mcp/server";
+import { handleModernRpc, handleRpc, isModernRequest } from "@/lib/mcp/server";
 import { ERR, rpcError } from "@/lib/mcp/protocol";
 import { envNameFor } from "@/lib/visitor";
 
-// MCP server endpoint. Implements the Streamable HTTP transport (MCP spec
-// rev 2025-03-26 / 2025-06-18) in *stateless* mode:
+// MCP server endpoint. Implements the Streamable HTTP transport (MCP spec revs
+// 2025-03-26, 2025-06-18 and 2026-07-28) in *stateless* mode:
 //
 //   - POST: accept one JSON-RPC request (or a batch array) and return the
 //     corresponding JSON-RPC response. Notifications produce 202 Accepted.
 //   - GET / DELETE: not supported (no server-initiated streams, no sessions).
 //   - No `Mcp-Session-Id` is ever issued — every request is independent.
+//   - 2026-07-28 requests go through handleModernRpc, which picks the HTTP
+//     status too; that version doesn't allow batches. Everything else is
+//     answered as before.
 //
 // The endpoint also serves as the rewrite target for the mcp.dlptest.com
 // subdomain (see src/middleware.ts), so requests to that host land here
@@ -35,7 +38,7 @@ function corsHeaders(): HeadersInit {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers":
-      "Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version",
+      "Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name",
     "Access-Control-Expose-Headers": "Mcp-Protocol-Version",
     "Access-Control-Max-Age": "86400",
   };
@@ -126,6 +129,21 @@ export const POST: APIRoute = async (context) => {
       rpcError(null, ERR.INVALID_REQUEST, `batch exceeds ${MAX_BATCH} requests`),
       400,
     );
+  }
+
+  if (requests.some((req) => isModernRequest(req, request.headers))) {
+    if (isBatch) {
+      return jsonResponse(
+        rpcError(null, ERR.INVALID_REQUEST, "MCP 2026-07-28 doesn't allow batches"),
+        400,
+      );
+    }
+    const { status, response } = handleModernRpc(parsed, request);
+    const call = describeCall(parsed, response);
+    recordCalls(call ? [call] : [], context);
+    return response
+      ? jsonResponse(response, status)
+      : new Response(null, { status, headers: corsHeaders() });
   }
 
   const answered = requests.map((req) => ({ req, res: handleRpc(req, request) }));
