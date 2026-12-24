@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 
+import { loadDailyReport, type DailyReport } from "./daily-totals";
 import { TOOLS } from "./mcp/tools";
 import { cfFields, visitorHash } from "./visitor";
 
@@ -152,66 +153,41 @@ export interface McpSummary {
   countries: McpCountRow[];
 }
 
-/**
- * The last `days` UTC days, today included (today is partial).
- *
- * One pass over the table: `g` collapses the window to one row per caller, day and
- * combination of fields (667k rows became 20k in Dec 2026), and every list is built
- * from that. Separate queries each rescanned the window, which was enough to trip
- * D1's "overloaded" limit and block the writes that record calls and page views.
- */
+const REPORT: DailyReport = {
+  name: "mcp",
+  table: "mcp_calls",
+  extra: "ok = 0",
+  lists: {
+    tool: { column: "tool", where: "g.method = 'tools/call'", limit: 40 },
+    method: { column: "method", limit: 30 },
+    client: { column: "client", where: "g.method = 'initialize'", limit: 20 },
+    agent: { column: "agent", limit: 20 },
+    network: { column: "as_org", limit: 20 },
+    country: { column: "country", limit: 20 },
+  },
+};
+
+/** The last `days` UTC days, today included (today is partial). */
 export async function loadMcpSummary(envName: string, days: number): Promise<McpSummary> {
-  const since = new Date(Date.now() - (days - 1) * 86_400_000).toISOString().slice(0, 10);
-  const top = (col: "method" | "tool" | "client" | "agent" | "as_org" | "country", limit = 20, extra = "1") =>
-    `(SELECT json_group_array(json_object('key', key, 'calls', calls, 'callers', callers, 'errors', errors))
-        FROM (SELECT COALESCE(${col}, '(unknown)') AS key, SUM(n) AS calls,
-                     COUNT(DISTINCT day || visitor) AS callers, SUM(failed) AS errors
-                FROM g WHERE ${extra} GROUP BY key ORDER BY calls DESC LIMIT ${limit}))`;
-
-  const row = await db()
-    .prepare(
-      `WITH g AS MATERIALIZED (
-         SELECT day, visitor, method, tool, client, agent, as_org, country,
-                COUNT(*) AS n, SUM(ok = 0) AS failed
-           FROM mcp_calls WHERE env = ?1 AND day >= ?2
-          GROUP BY day, visitor, method, tool, client, agent, as_org, country)
-       SELECT
-         (SELECT json_group_array(json_object('day', day, 'toolCalls', toolCalls, 'toolErrors', toolErrors,
-                                              'connections', connections, 'callers', callers))
-            FROM (SELECT day,
-                         SUM(CASE WHEN method = 'tools/call' THEN n ELSE 0 END) AS toolCalls,
-                         SUM(CASE WHEN method = 'tools/call' THEN failed ELSE 0 END) AS toolErrors,
-                         SUM(CASE WHEN method = 'initialize' THEN n ELSE 0 END) AS connections,
-                         COUNT(DISTINCT visitor) AS callers
-                    FROM g GROUP BY day ORDER BY day)) AS daily,
-         ${top("tool", 40, "method = 'tools/call'")} AS tools,
-         ${top("method", 30)} AS methods,
-         ${top("client", 20, "method = 'initialize'")} AS clients,
-         ${top("agent")} AS agents,
-         ${top("as_org")} AS networks,
-         ${top("country")} AS countries`,
-    )
-    .bind(envName, since)
-    .first<Record<string, string>>();
-
-  const list = <T,>(name: string) => JSON.parse(row?.[name] ?? "[]") as T[];
-  const daily = list<McpSummary["daily"][number] & { toolErrors: number; connections: number }>("daily");
-  // Callers are counted per day, so the window's totals are the days added up.
-  const sum = (key: "toolCalls" | "toolErrors" | "connections" | "callers") =>
-    daily.reduce((total, d) => total + d[key], 0);
+  const { daily, perDay, lists } = await loadDailyReport(db(), REPORT, envName, days, ["method"]);
+  const rows = (list: string): McpCountRow[] =>
+    lists[list].map((r) => ({ key: r.key, calls: r.n, callers: r.people, errors: r.extra }));
+  const toolCallsOn = new Map(perDay.filter((r) => r.key === "tools/call").map((r) => [r.day, r.n]));
+  const total = (method: string) => lists.method.find((r) => r.key === method);
 
   return {
     days,
-    toolCalls: sum("toolCalls"),
-    toolErrors: sum("toolErrors"),
-    connections: sum("connections"),
-    dailyCallers: sum("callers"),
-    daily,
-    tools: list("tools"),
-    methods: list("methods"),
-    clients: list("clients"),
-    agents: list("agents"),
-    networks: list("networks"),
-    countries: list("countries"),
+    toolCalls: total("tools/call")?.n ?? 0,
+    toolErrors: total("tools/call")?.extra ?? 0,
+    connections: total("initialize")?.n ?? 0,
+    // Callers are counted per day, so the window's total is the days added up.
+    dailyCallers: daily.reduce((sum, d) => sum + d.people, 0),
+    daily: daily.map((d) => ({ day: d.key, toolCalls: toolCallsOn.get(d.key) ?? 0, callers: d.people })),
+    tools: rows("tool"),
+    methods: rows("method"),
+    clients: rows("client"),
+    agents: rows("agent"),
+    networks: rows("network"),
+    countries: rows("country"),
   };
 }
