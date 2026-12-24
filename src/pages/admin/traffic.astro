@@ -17,6 +17,10 @@ import { envNameFor } from "@/lib/visitor";
 // is the only source that sees per-IP / per-user-agent breakdowns and edge-only
 // traffic (e.g. a runaway client POSTing / and getting 405) that never reaches
 // the Worker.
+//
+// Three sections, all closed at first. ?open= picks the one to load, and only that
+// one runs its queries: each covers hundreds of thousands of rows, and running them
+// all on every load tripped D1's "overloaded" limit.
 export const prerender = false;
 
 const access = await verifyAccess(Astro.request);
@@ -32,12 +36,31 @@ const windowHours = [1, 6, 24, 168].includes(hoursParam) ? hoursParam : 24;
 const vDaysParam = Number(Astro.url.searchParams.get("vdays"));
 const vDays = [7, 28, 90].includes(vDaysParam) ? vDaysParam : 28;
 
+const openParam = Astro.url.searchParams.get("open");
+const openSection = (["requests", "visitors", "mcp"] as const).find((x) => x === openParam) ?? null;
+
 // Build a relative URL that flips one query param but preserves the others, so
 // the Cloudflare and visitor window pills don't clobber each other's selection.
 function withParam(key: string, value: string | number): string {
   const p = new URLSearchParams(Astro.url.search);
   p.set(key, String(value));
   return `?${p.toString()}`;
+}
+
+// A section's heading link: opens it (which closes the others), or closes it.
+function toggleHref(section: string): string {
+  const p = new URLSearchParams(Astro.url.search);
+  if (openSection === section) p.delete("open");
+  else p.set("open", section);
+  const query = p.toString();
+  return query ? `?${query}` : Astro.url.pathname;
+}
+
+function d1Message(error: unknown, fallback: string): string {
+  const message = error instanceof Error ? error.message : fallback;
+  return /overloaded/i.test(message)
+    ? "The database is busy. Wait 10 seconds, then reload the page."
+    : message;
 }
 
 // Scope analytics to the hostname this dashboard is served on. dlptest.com and
@@ -49,7 +72,7 @@ let summary: TrafficSummary | null = null;
 let loadError: string | null = null;
 let notConfigured = false;
 try {
-  summary = await fetchTrafficSummary(windowHours, host);
+  if (openSection === "requests") summary = await fetchTrafficSummary(windowHours, host);
 } catch (error) {
   if (error instanceof AnalyticsConfigError) {
     notConfigured = true;
@@ -60,28 +83,25 @@ try {
   }
 }
 
-// First-party page views (cookieless; replaced Google Analytics in 2026-11),
-// shown next to the Cloudflare numbers. Failures are isolated from the
-// Cloudflare panel: one source being down must not blank the other.
+// First-party page views (cookieless; replaced Google Analytics in 2026-11).
 const envName = envNameFor(Astro.url, env.ENVIRONMENT);
 let visitors: VisitorSummary | null = null;
 let visitorsError: string | null = null;
 try {
-  visitors = await loadVisitorSummary(envName, vDays);
+  if (openSection === "visitors") visitors = await loadVisitorSummary(envName, vDays);
 } catch (error) {
   console.error("[admin/traffic] failed to load page views:", error);
-  visitorsError = error instanceof Error ? error.message : "Could not load page views.";
+  visitorsError = d1Message(error, "Could not load page views.");
 }
 
-// MCP server calls (src/lib/mcp-calls.ts), same window as Visitors. Isolated like
-// the other sources: if this fails, the rest of the page still renders.
+// MCP server calls (src/lib/mcp-calls.ts), with the same window choice as Visitors.
 let mcp: McpSummary | null = null;
 let mcpError: string | null = null;
 try {
-  mcp = await loadMcpSummary(envName, vDays);
+  if (openSection === "mcp") mcp = await loadMcpSummary(envName, vDays);
 } catch (error) {
   console.error("[admin/traffic] failed to load MCP calls:", error);
-  mcpError = error instanceof Error ? error.message : "Could not load MCP calls.";
+  mcpError = d1Message(error, "Could not load MCP calls.");
 }
 const mcpMax = mcp ? Math.max(1, ...mcp.daily.map((x) => x.toolCalls)) : 1;
 const mcpTables: { title: string; hint?: string; rows: McpCountRow[]; mono?: boolean; count: string }[] = mcp
@@ -193,324 +213,381 @@ const windows: { h: number; label: string }[] = [
 <BaseLayout title="Traffic" description="Internal traffic dashboard.">
   <h1>Traffic</h1>
   <p class="muted">
-    Cloudflare zone analytics for <strong>{host}</strong>.
+    Three views of <strong>{host}</strong>. Open one to load it.{" "}
     {access.email && <span>Signed in as {access.email}.</span>}
   </p>
 
-  <div class="windows">
-    {windows.map((w) => (
-      <a class={`pill ${w.h === windowHours ? "pill--on" : ""}`} href={withParam("hours", w.h)}>{w.label}</a>
-    ))}
-  </div>
-
-  {notConfigured && (
-    <div class="flash flash--warn">
-      <strong>Analytics not configured.</strong> {loadError}
-    </div>
-  )}
-  {loadError && !notConfigured && (
-    <div class="flash flash--err">Could not load analytics: <code>{loadError}</code></div>
-  )}
-
-  {summary && (
-    <>
-      <div class="cards">
-        <div class="card">
-          <div class="k">Requests</div>
-          <div class="v">{nf.format(summary.totalRequests)}</div>
-          <div class="sub">last {windowHours >= 24 ? `${windowHours / 24}d` : `${windowHours}h`}</div>
-        </div>
-        <div class="card">
-          <div class="k">Bandwidth</div>
-          <div class="v">{fmtBytes(summary.totalBytes)}</div>
-          <div class="sub">edge response bytes</div>
-        </div>
-        <div class={`card ${topShare >= 50 ? "card--alert" : ""}`}>
-          <div class="k">Top IP share</div>
-          <div class="v">{topShare}%</div>
-          <div class="sub">{topShare >= 50 ? "one source dominating" : "well distributed"}</div>
-        </div>
-      </div>
-
-      <section>
-        <h2>Requests per hour</h2>
-        <div class="spark">
-          {summary.hourly.map((h) => (
-            <div
-              class="bar"
-              style={`height:${Math.max(2, Math.round((h.count / hourlyMax) * 100))}%`}
-              title={`${h.dimensions.datetimeHour.slice(5, 16).replace("T", " ")} UTC · ${nf.format(h.count)}`}
-            />
-          ))}
-        </div>
-        <p class="hint">Hover a bar for the hour + count (UTC). A flat line around the clock = automated traffic.</p>
-      </section>
-
-      <div class="grid">
-        <section>
-          <h2>Top IPs</h2>
-          <table>
-            <thead><tr><th>IP</th><th>ASN</th><th>Country</th><th class="num">Requests</th></tr></thead>
-            <tbody>
-              {summary.byIP.map((r) => (
-                <tr>
-                  <td class="mono">{r.dimensions.clientIP}</td>
-                  <td class="mono">{r.dimensions.clientAsn}</td>
-                  <td>{r.dimensions.clientCountryName}</td>
-                  <td class="num">{nf.format(r.count)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-
-        <section>
-          <h2>Top paths</h2>
-          <table>
-            <thead><tr><th>Path</th><th class="num">Requests</th></tr></thead>
-            <tbody>
-              {summary.byPath.map((r) => (
-                <tr>
-                  <td class="mono">{shorten(r.dimensions.clientRequestPath)}</td>
-                  <td class="num">{nf.format(r.count)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-
-        <section>
-          <h2>Top user-agents</h2>
-          <table>
-            <thead><tr><th>User-agent</th><th class="num">Requests</th></tr></thead>
-            <tbody>
-              {summary.byUserAgent.map((r) => (
-                <tr>
-                  <td class="mono" title={r.dimensions.userAgent}>{shorten(r.dimensions.userAgent, 50)}</td>
-                  <td class="num">{nf.format(r.count)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-
-        <section>
-          <h2>Status codes</h2>
-          <table>
-            <thead><tr><th>Code</th><th class="num">Requests</th></tr></thead>
-            <tbody>
-              {summary.byStatus.map((r) => (
-                <tr>
-                  <td><span class={`badge ${statusClass(r.dimensions.edgeResponseStatus)}`}>{r.dimensions.edgeResponseStatus}</span></td>
-                  <td class="num">{nf.format(r.count)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      </div>
-
-      <p class="gen">
-        Window: {summary.start} → {summary.end} (UTC). Counts are Cloudflare adaptive
-        estimates. Generated {new Date().toISOString().slice(0, 16).replace("T", " ")} UTC.
-      </p>
-    </>
-  )}
-
-  <section class="visitors">
-    <h2>Visitors <span class="tag">first-party, no cookies</span></h2>
+  <section class="panel">
+    <h2>
+      <a class="panel__head" href={toggleHref("requests")} aria-expanded={openSection === "requests" ? "true" : "false"}>
+        All requests <span class="tag">Cloudflare</span>
+      </a>
+    </h2>
     <p class="hint">
-      Counted by our own page-view beacon on <strong>{envName}</strong>. Only browsers that
-      ran the page's script count, and bot user agents are dropped, so these sit well below
-      the edge request counts above. Visitors are counted per day (the hash resets every UTC
-      day), so one person on three days counts three times. Today is partial.
+      Every request that reached Cloudflare for this site: people, bots, scanners, images and
+      API calls. Use it to see whether something is hammering the site. Goes back 7 days.
     </p>
 
-    <div class="windows">
-      {vWindows.map((w) => (
-        <a class={`pill ${w.d === vDays ? "pill--on" : ""}`} href={withParam("vdays", w.d)}>{w.label}</a>
-      ))}
-    </div>
-
-    {visitorsError && (
-      <div class="flash flash--err">Could not load page views: <code>{visitorsError}</code></div>
-    )}
-
-    {visitors && (
+    {openSection === "requests" && (
       <>
-        <div class="cards">
-          <div class="card">
-            <div class="k">Page views</div>
-            <div class="v">{nf.format(visitors.pageViews)}</div>
-            <div class="sub">last {visitors.days}d</div>
-          </div>
-          <div class="card">
-            <div class="k">Visitors</div>
-            <div class="v">{nf.format(visitors.dailyVisitors)}</div>
-            <div class="sub">summed per day</div>
-          </div>
-          <div class="card">
-            <div class="k">Visits</div>
-            <div class="v">{nf.format(visitors.visits)}</div>
-            <div class="sub">arrived from outside the site</div>
-          </div>
-          {visitorsTrendPct !== null && (
-            <div class={`card ${visitorsTrendPct < -5 ? "card--alert" : ""}`}>
-              <div class="k">Visitors trend</div>
-              <div class="v">{visitorsTrendPct > 0 ? "▲" : visitorsTrendPct < 0 ? "▼" : "■"} {Math.abs(visitorsTrendPct)}%</div>
-              <div class="sub">last {trendN}d avg vs first {trendN}d</div>
-            </div>
-          )}
+        <div class="windows">
+          {windows.map((w) => (
+            <a class={`pill ${w.h === windowHours ? "pill--on" : ""}`} href={withParam("hours", w.h)}>{w.label}</a>
+          ))}
         </div>
 
-        {visitors.daily.length > 0 && (
-          <section>
-            <h2>Visitors per day</h2>
-            <div class:list={["spark", { "spark--labeled": showDayLabels }]}>
-              {visitors.daily.map((d) => {
-                const h = Math.max(2, Math.round((d.visitors / visitorsMax) * 100));
-                const tip = `${d.day} · ${nf.format(d.visitors)} visitors · ${nf.format(d.views)} views`;
-                return showDayLabels ? (
-                  <div class="col" title={tip}>
-                    <div class="col__track">
-                      <div class="bar" style={`height:${h}%`} />
-                      <span class="col__val" style={`bottom:calc(${h}% + 0.25rem)`}>{nf.format(d.visitors)}</span>
-                    </div>
-                    <span class="col__day">{d.day.slice(5)}</span>
-                  </div>
-                ) : (
-                  <div class="bar" style={`height:${h}%`} title={tip} />
-                );
-              })}
-            </div>
-            <p class="hint">
-              {showDayLabels
-                ? "Each bar is labelled with its visitor count; hover for views too."
-                : "Hover a bar for the date and counts."}
-              {" "}A sustained downward slope means losing visitors.
-            </p>
-          </section>
+        {notConfigured && (
+          <div class="flash flash--warn">
+            <strong>Analytics not configured.</strong> {loadError}
+          </div>
+        )}
+        {loadError && !notConfigured && (
+          <div class="flash flash--err">Could not load analytics: <code>{loadError}</code></div>
         )}
 
-        <div class="grid">
-          {visitorTables.map((t) => (
+        {summary && (
+          <>
+            <div class="cards">
+              <div class="card">
+                <div class="k">Requests</div>
+                <div class="v">{nf.format(summary.totalRequests)}</div>
+                <div class="sub">last {windowHours >= 24 ? `${windowHours / 24}d` : `${windowHours}h`}</div>
+              </div>
+              <div class="card">
+                <div class="k">Bandwidth</div>
+                <div class="v">{fmtBytes(summary.totalBytes)}</div>
+                <div class="sub">edge response bytes</div>
+              </div>
+              <div class={`card ${topShare >= 50 ? "card--alert" : ""}`}>
+                <div class="k">Top IP share</div>
+                <div class="v">{topShare}%</div>
+                <div class="sub">{topShare >= 50 ? "one source dominating" : "well distributed"}</div>
+              </div>
+            </div>
+
             <section>
-              <h2>{t.title}</h2>
-              {t.hint && <p class="hint">{t.hint}</p>}
-              {t.rows.length === 0 ? (
-                <p class="hint">No data yet.</p>
-              ) : (
+              <h2>Requests per hour</h2>
+              <div class="spark">
+                {summary.hourly.map((h) => (
+                  <div
+                    class="bar"
+                    style={`height:${Math.max(2, Math.round((h.count / hourlyMax) * 100))}%`}
+                    title={`${h.dimensions.datetimeHour.slice(5, 16).replace("T", " ")} UTC · ${nf.format(h.count)}`}
+                  />
+                ))}
+              </div>
+              <p class="hint">Hover a bar for the hour + count (UTC). A flat line around the clock = automated traffic.</p>
+            </section>
+
+            <div class="grid">
+              <section>
+                <h2>Top IPs</h2>
                 <table>
-                  <thead><tr><th></th><th class="num">Visitors</th><th class="num">Views</th></tr></thead>
+                  <thead><tr><th>IP</th><th>ASN</th><th>Country</th><th class="num">Requests</th></tr></thead>
                   <tbody>
-                    {t.rows.map((r) => (
+                    {summary.byIP.map((r) => (
                       <tr>
-                        <td class={t.mono ? "mono" : ""}>{t.mono ? shorten(r.key) : r.key}</td>
-                        <td class="num">{nf.format(r.visitors)}</td>
-                        <td class="num">{nf.format(r.views)}</td>
+                        <td class="mono">{r.dimensions.clientIP}</td>
+                        <td class="mono">{r.dimensions.clientAsn}</td>
+                        <td>{r.dimensions.clientCountryName}</td>
+                        <td class="num">{nf.format(r.count)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              )}
-            </section>
-          ))}
-        </div>
+              </section>
+
+              <section>
+                <h2>Top paths</h2>
+                <table>
+                  <thead><tr><th>Path</th><th class="num">Requests</th></tr></thead>
+                  <tbody>
+                    {summary.byPath.map((r) => (
+                      <tr>
+                        <td class="mono">{shorten(r.dimensions.clientRequestPath)}</td>
+                        <td class="num">{nf.format(r.count)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+
+              <section>
+                <h2>Top user-agents</h2>
+                <table>
+                  <thead><tr><th>User-agent</th><th class="num">Requests</th></tr></thead>
+                  <tbody>
+                    {summary.byUserAgent.map((r) => (
+                      <tr>
+                        <td class="mono" title={r.dimensions.userAgent}>{shorten(r.dimensions.userAgent, 50)}</td>
+                        <td class="num">{nf.format(r.count)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+
+              <section>
+                <h2>Status codes</h2>
+                <table>
+                  <thead><tr><th>Code</th><th class="num">Requests</th></tr></thead>
+                  <tbody>
+                    {summary.byStatus.map((r) => (
+                      <tr>
+                        <td><span class={`badge ${statusClass(r.dimensions.edgeResponseStatus)}`}>{r.dimensions.edgeResponseStatus}</span></td>
+                        <td class="num">{nf.format(r.count)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            </div>
+
+            <p class="gen">
+              Window: {summary.start} → {summary.end} (UTC). Counts are Cloudflare adaptive
+              estimates. Generated {new Date().toISOString().slice(0, 16).replace("T", " ")} UTC.
+            </p>
+          </>
+        )}
       </>
     )}
   </section>
 
-  <section class="visitors">
-    <h2>MCP server <span class="tag">first-party</span></h2>
+  <section class="panel">
+    <h2>
+      <a class="panel__head" href={toggleHref("visitors")} aria-expanded={openSection === "visitors" ? "true" : "false"}>
+        Visitors <span class="tag">first-party, no cookies</span>
+      </a>
+    </h2>
     <p class="hint">
-      Requests to the MCP server at <code>mcp.dlptest.com</code> and <code>/api/mcp/</code> on <strong>{envName}</strong>,
-      same window as Visitors. Arguments and results aren't stored,
-      only which tool was called and whether it worked. Callers are counted per day, like
-      visitors. Today is partial.
+      People who opened a page in a browser, counted by our own script on <strong>{envName}</strong>.
+      Known bots are dropped, so this is much lower than All requests. Goes back 90 days.
     </p>
 
-    {mcpError && (
-      <div class="flash flash--err">Could not load MCP calls: <code>{mcpError}</code></div>
-    )}
-
-    {mcp && (
+    {openSection === "visitors" && (
       <>
-        <div class="cards">
-          <div class="card">
-            <div class="k">Tool calls</div>
-            <div class="v">{nf.format(mcp.toolCalls)}</div>
-            <div class="sub">last {mcp.days}d</div>
-          </div>
-          <div class="card">
-            <div class="k">Callers</div>
-            <div class="v">{nf.format(mcp.dailyCallers)}</div>
-            <div class="sub">summed per day</div>
-          </div>
-          <div class="card">
-            <div class="k">Connects</div>
-            <div class="v">{nf.format(mcp.connections)}</div>
-            <div class="sub">initialize requests</div>
-          </div>
-          <div class={`card ${mcp.toolCalls > 0 && mcp.toolErrors / mcp.toolCalls > 0.2 ? "card--alert" : ""}`}>
-            <div class="k">Tool errors</div>
-            <div class="v">{mcp.toolCalls ? `${Math.round((mcp.toolErrors / mcp.toolCalls) * 100)}%` : "–"}</div>
-            <div class="sub">{nf.format(mcp.toolErrors)} calls returned an error</div>
-          </div>
-        </div>
+        <p class="hint">
+          Visitors are counted per day (the hash resets every UTC day), so one person on three
+          days counts three times. Today is partial.
+        </p>
 
-        {mcp.daily.length > 0 && (
-          <section>
-            <h2>Tool calls per day</h2>
-            <div class:list={["spark", { "spark--labeled": mcp.daily.length <= 14 }]}>
-              {mcp.daily.map((d) => {
-                const h = Math.max(2, Math.round((d.toolCalls / mcpMax) * 100));
-                const tip = `${d.day} · ${nf.format(d.toolCalls)} tool calls · ${nf.format(d.callers)} callers`;
-                return mcp!.daily.length <= 14 ? (
-                  <div class="col" title={tip}>
-                    <div class="col__track">
-                      <div class="bar" style={`height:${h}%`} />
-                      <span class="col__val" style={`bottom:calc(${h}% + 0.25rem)`}>{nf.format(d.toolCalls)}</span>
-                    </div>
-                    <span class="col__day">{d.day.slice(5)}</span>
-                  </div>
-                ) : (
-                  <div class="bar" style={`height:${h}%`} title={tip} />
-                );
-              })}
-            </div>
-            <p class="hint">Hover a bar for the date and counts. Only days with at least one request show up.</p>
-          </section>
-        )}
-
-        <div class="grid">
-          {mcpTables.map((t) => (
-            <section>
-              <h2>{t.title}</h2>
-              {t.hint && <p class="hint">{t.hint}</p>}
-              {t.rows.length === 0 ? (
-                <p class="hint">No data yet.</p>
-              ) : (
-                <table>
-                  <thead><tr><th></th><th class="num">{t.count}</th><th class="num">Callers</th><th class="num">Errors</th></tr></thead>
-                  <tbody>
-                    {t.rows.map((r) => (
-                      <tr>
-                        <td class={t.mono ? "mono" : ""}>{t.mono ? shorten(r.key) : r.key}</td>
-                        <td class="num">{nf.format(r.calls)}</td>
-                        <td class="num">{nf.format(r.callers)}</td>
-                        <td class="num">{r.errors ? nf.format(r.errors) : ""}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
+        <div class="windows">
+          {vWindows.map((w) => (
+            <a class={`pill ${w.d === vDays ? "pill--on" : ""}`} href={withParam("vdays", w.d)}>{w.label}</a>
           ))}
         </div>
+
+        {visitorsError && (
+          <div class="flash flash--err">Could not load page views: <code>{visitorsError}</code></div>
+        )}
+
+        {visitors && (
+          <>
+            <div class="cards">
+              <div class="card">
+                <div class="k">Page views</div>
+                <div class="v">{nf.format(visitors.pageViews)}</div>
+                <div class="sub">last {visitors.days}d</div>
+              </div>
+              <div class="card">
+                <div class="k">Visitors</div>
+                <div class="v">{nf.format(visitors.dailyVisitors)}</div>
+                <div class="sub">summed per day</div>
+              </div>
+              <div class="card">
+                <div class="k">Visits</div>
+                <div class="v">{nf.format(visitors.visits)}</div>
+                <div class="sub">arrived from outside the site</div>
+              </div>
+              {visitorsTrendPct !== null && (
+                <div class={`card ${visitorsTrendPct < -5 ? "card--alert" : ""}`}>
+                  <div class="k">Visitors trend</div>
+                  <div class="v">{visitorsTrendPct > 0 ? "▲" : visitorsTrendPct < 0 ? "▼" : "■"} {Math.abs(visitorsTrendPct)}%</div>
+                  <div class="sub">last {trendN}d avg vs first {trendN}d</div>
+                </div>
+              )}
+            </div>
+
+            {visitors.daily.length > 0 && (
+              <section>
+                <h2>Visitors per day</h2>
+                <div class:list={["spark", { "spark--labeled": showDayLabels }]}>
+                  {visitors.daily.map((d) => {
+                    const h = Math.max(2, Math.round((d.visitors / visitorsMax) * 100));
+                    const tip = `${d.day} · ${nf.format(d.visitors)} visitors · ${nf.format(d.views)} views`;
+                    return showDayLabels ? (
+                      <div class="col" title={tip}>
+                        <div class="col__track">
+                          <div class="bar" style={`height:${h}%`} />
+                          <span class="col__val" style={`bottom:calc(${h}% + 0.25rem)`}>{nf.format(d.visitors)}</span>
+                        </div>
+                        <span class="col__day">{d.day.slice(5)}</span>
+                      </div>
+                    ) : (
+                      <div class="bar" style={`height:${h}%`} title={tip} />
+                    );
+                  })}
+                </div>
+                <p class="hint">
+                  {showDayLabels
+                    ? "Each bar is labelled with its visitor count; hover for views too."
+                    : "Hover a bar for the date and counts."}
+                  {" "}A sustained downward slope means losing visitors.
+                </p>
+              </section>
+            )}
+
+            <div class="grid">
+              {visitorTables.map((t) => (
+                <section>
+                  <h2>{t.title}</h2>
+                  {t.hint && <p class="hint">{t.hint}</p>}
+                  {t.rows.length === 0 ? (
+                    <p class="hint">No data yet.</p>
+                  ) : (
+                    <table>
+                      <thead><tr><th></th><th class="num">Visitors</th><th class="num">Views</th></tr></thead>
+                      <tbody>
+                        {t.rows.map((r) => (
+                          <tr>
+                            <td class={t.mono ? "mono" : ""}>{t.mono ? shorten(r.key) : r.key}</td>
+                            <td class="num">{nf.format(r.visitors)}</td>
+                            <td class="num">{nf.format(r.views)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </section>
+              ))}
+            </div>
+          </>
+        )}
+      </>
+    )}
+  </section>
+
+  <section class="panel">
+    <h2>
+      <a class="panel__head" href={toggleHref("mcp")} aria-expanded={openSection === "mcp" ? "true" : "false"}>
+        MCP server <span class="tag">first-party</span>
+      </a>
+    </h2>
+    <p class="hint">
+      Apps and AI assistants calling the MCP server at <code>mcp.dlptest.com</code> and <code>/api/mcp/</code> on <strong>{envName}</strong>. Goes back 90 days.
+    </p>
+
+    {openSection === "mcp" && (
+      <>
+        <p class="hint">
+          Arguments and results aren't stored, only which tool was called and whether it worked.
+          Callers are counted per day, like visitors. Today is partial.
+        </p>
+
+        <div class="windows">
+          {vWindows.map((w) => (
+            <a class={`pill ${w.d === vDays ? "pill--on" : ""}`} href={withParam("vdays", w.d)}>{w.label}</a>
+          ))}
+        </div>
+
+        {mcpError && (
+          <div class="flash flash--err">Could not load MCP calls: <code>{mcpError}</code></div>
+        )}
+
+        {mcp && (
+          <>
+            <div class="cards">
+              <div class="card">
+                <div class="k">Tool calls</div>
+                <div class="v">{nf.format(mcp.toolCalls)}</div>
+                <div class="sub">last {mcp.days}d</div>
+              </div>
+              <div class="card">
+                <div class="k">Callers</div>
+                <div class="v">{nf.format(mcp.dailyCallers)}</div>
+                <div class="sub">summed per day</div>
+              </div>
+              <div class="card">
+                <div class="k">Connects</div>
+                <div class="v">{nf.format(mcp.connections)}</div>
+                <div class="sub">initialize requests</div>
+              </div>
+              <div class={`card ${mcp.toolCalls > 0 && mcp.toolErrors / mcp.toolCalls > 0.2 ? "card--alert" : ""}`}>
+                <div class="k">Tool errors</div>
+                <div class="v">{mcp.toolCalls ? `${Math.round((mcp.toolErrors / mcp.toolCalls) * 100)}%` : "–"}</div>
+                <div class="sub">{nf.format(mcp.toolErrors)} calls returned an error</div>
+              </div>
+            </div>
+
+            {mcp.daily.length > 0 && (
+              <section>
+                <h2>Tool calls per day</h2>
+                <div class:list={["spark", { "spark--labeled": mcp.daily.length <= 14 }]}>
+                  {mcp.daily.map((d) => {
+                    const h = Math.max(2, Math.round((d.toolCalls / mcpMax) * 100));
+                    const tip = `${d.day} · ${nf.format(d.toolCalls)} tool calls · ${nf.format(d.callers)} callers`;
+                    return mcp!.daily.length <= 14 ? (
+                      <div class="col" title={tip}>
+                        <div class="col__track">
+                          <div class="bar" style={`height:${h}%`} />
+                          <span class="col__val" style={`bottom:calc(${h}% + 0.25rem)`}>{nf.format(d.toolCalls)}</span>
+                        </div>
+                        <span class="col__day">{d.day.slice(5)}</span>
+                      </div>
+                    ) : (
+                      <div class="bar" style={`height:${h}%`} title={tip} />
+                    );
+                  })}
+                </div>
+                <p class="hint">Hover a bar for the date and counts. Only days with at least one request show up.</p>
+              </section>
+            )}
+
+            <div class="grid">
+              {mcpTables.map((t) => (
+                <section>
+                  <h2>{t.title}</h2>
+                  {t.hint && <p class="hint">{t.hint}</p>}
+                  {t.rows.length === 0 ? (
+                    <p class="hint">No data yet.</p>
+                  ) : (
+                    <table>
+                      <thead><tr><th></th><th class="num">{t.count}</th><th class="num">Callers</th><th class="num">Errors</th></tr></thead>
+                      <tbody>
+                        {t.rows.map((r) => (
+                          <tr>
+                            <td class={t.mono ? "mono" : ""}>{t.mono ? shorten(r.key) : r.key}</td>
+                            <td class="num">{nf.format(r.calls)}</td>
+                            <td class="num">{nf.format(r.callers)}</td>
+                            <td class="num">{r.errors ? nf.format(r.errors) : ""}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </section>
+              ))}
+            </div>
+          </>
+        )}
       </>
     )}
   </section>
 </BaseLayout>
+
+<script>
+  // Opening a section or changing its window reloads the page, and the server can take
+  // a few seconds to add up the numbers. Say so on the link that was clicked.
+  const links = document.querySelectorAll<HTMLAnchorElement>(".panel__head, .pill");
+  for (const link of links) {
+    link.addEventListener("click", (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      link.classList.add("is-loading");
+    });
+  }
+  // Coming back with the Back button can restore the page as it was left.
+  window.addEventListener("pageshow", () => links.forEach((l) => l.classList.remove("is-loading")));
+</script>
 
 <style>
   .muted { color: var(--text-dim); }
@@ -549,9 +626,22 @@ const windows: { h: number; label: string }[] = [
   .spark--labeled .col__day { font-size: 0.7rem; color: var(--text-dim); line-height: 1; white-space: nowrap; }
   .hint, .gen { color: var(--text-dim); font-size: 0.8rem; }
   .gen { margin-top: 1.5rem; }
-  .visitors { margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: 1.5rem; }
-  .visitors > h2 { font-size: 1.2rem; margin: 0 0 0.25rem; color: var(--text); display: flex; align-items: center; gap: 0.6rem; }
-  .visitors .tag {
+  .panel { margin-top: 1.5rem; border-top: 1px solid var(--border); padding-top: 1rem; }
+  .panel > h2 { font-size: 1.2rem; margin: 0 0 0.25rem; }
+  .panel__head { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0; color: var(--text); text-decoration: none; }
+  .panel__head:hover { color: var(--accent); }
+  .panel__head::after {
+    content: ""; margin-left: auto; margin-right: 0.25rem; width: 0.55rem; height: 0.55rem;
+    border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg);
+  }
+  .panel__head[aria-expanded="true"]::after { transform: rotate(-135deg); }
+  .panel__head.is-loading::after {
+    content: "Loading…"; width: auto; height: auto; border: 0; transform: none;
+    font-size: 0.85rem; font-weight: 400; color: var(--text-dim);
+  }
+  .pill.is-loading { opacity: 0.6; }
+  .pill.is-loading::after { content: "…"; }
+  .panel .tag {
     font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em;
     color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 0.1rem 0.5rem;
   }
