@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 
+import { loadDailyReport, type DailyReport } from "./daily-totals";
 import { cfFields, classifyUserAgent, visitorHash } from "./visitor";
 
 // First-party page views (D1 ANALYTICS_DB, schema in
@@ -92,65 +93,37 @@ export interface VisitorSummary {
   devices: CountRow[];
 }
 
-/**
- * The last `days` UTC days, today included (today is partial).
- *
- * One pass over the table, for the same reason as loadMcpSummary: `g` is one row per
- * visitor, day, page and referrer, `v` one per visitor and day, and every list is
- * built from those instead of rescanning the window.
- */
+const REPORT: DailyReport = {
+  name: "views",
+  table: "page_views",
+  extra: "entry",
+  lists: {
+    path: { column: "path", limit: 25 },
+    referrer: { column: "referrer", where: "g.referrer IS NOT NULL", limit: 20 },
+    country: { column: "country", limit: 20 },
+    network: { column: "as_org", limit: 30 },
+    device: { column: "device", limit: 5 },
+  },
+};
+
+/** The last `days` UTC days, today included (today is partial). */
 export async function loadVisitorSummary(envName: string, days: number): Promise<VisitorSummary> {
-  const since = new Date(Date.now() - (days - 1) * 86_400_000).toISOString().slice(0, 10);
-  const top = (
-    from: "g" | "v",
-    col: "path" | "referrer" | "country" | "as_org" | "device",
-    limit: number,
-    extra = "1",
-  ) =>
-    `(SELECT json_group_array(json_object('key', key, 'views', views, 'visitors', visitors))
-        FROM (SELECT COALESCE(${col}, '(unknown)') AS key, SUM(n) AS views,
-                     COUNT(DISTINCT day || visitor) AS visitors
-                FROM ${from} WHERE ${extra}
-               GROUP BY key ORDER BY visitors DESC, views DESC LIMIT ${limit}))`;
-
-  const row = await db()
-    .prepare(
-      `WITH g AS MATERIALIZED (
-         SELECT day, visitor, path, referrer, country, as_org, device,
-                COUNT(*) AS n, SUM(entry) AS entries
-           FROM page_views WHERE env = ?1 AND day >= ?2
-          GROUP BY day, visitor, path, referrer, country, as_org, device),
-       v AS MATERIALIZED (
-         SELECT day, visitor, country, as_org, device, SUM(n) AS n, SUM(entries) AS entries
-           FROM g GROUP BY day, visitor, country, as_org, device)
-       SELECT
-         (SELECT json_group_array(json_object('day', day, 'views', views, 'visitors', visitors, 'visits', visits))
-            FROM (SELECT day, SUM(n) AS views, COUNT(DISTINCT visitor) AS visitors, SUM(entries) AS visits
-                    FROM v GROUP BY day ORDER BY day)) AS daily,
-         ${top("g", "path", 25)} AS topPages,
-         ${top("g", "referrer", 20, "referrer IS NOT NULL")} AS referrers,
-         ${top("v", "country", 20)} AS countries,
-         ${top("v", "as_org", 30)} AS networks,
-         ${top("v", "device", 5)} AS devices`,
-    )
-    .bind(envName, since)
-    .first<Record<string, string>>();
-
-  const list = <T,>(name: string) => JSON.parse(row?.[name] ?? "[]") as T[];
-  const daily = list<VisitorSummary["daily"][number]>("daily");
+  const { daily, lists } = await loadDailyReport(db(), REPORT, envName, days);
+  const rows = (list: string): CountRow[] =>
+    lists[list].map((r) => ({ key: r.key, views: r.n, visitors: r.people }));
   // Visitors are counted per day, so the window's totals are the days added up.
-  const sum = (key: "views" | "visitors" | "visits") => daily.reduce((total, d) => total + d[key], 0);
+  const sum = (key: "n" | "people" | "extra") => daily.reduce((total, d) => total + d[key], 0);
 
   return {
     days,
-    pageViews: sum("views"),
-    visits: sum("visits"),
-    dailyVisitors: sum("visitors"),
-    daily,
-    topPages: list("topPages"),
-    referrers: list("referrers"),
-    countries: list("countries"),
-    networks: list("networks"),
-    devices: list("devices"),
+    pageViews: sum("n"),
+    visits: sum("extra"),
+    dailyVisitors: sum("people"),
+    daily: daily.map((d) => ({ day: d.key, views: d.n, visitors: d.people, visits: d.extra })),
+    topPages: rows("path"),
+    referrers: rows("referrer"),
+    countries: rows("country"),
+    networks: rows("network"),
+    devices: rows("device"),
   };
 }
