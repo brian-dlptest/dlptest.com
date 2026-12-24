@@ -97,6 +97,15 @@ export const prerender = true;
     a vulnerability.
   </p>
 
+  <h3><code>/api/upload-test</code> accepting arbitrary payloads</h3>
+  <p>
+    The Web Upload Test works the same way. It accepts any POST, PUT, or
+    WebSocket upload up to 15 MB, answers with the size and checksum of
+    what arrived, and discards it. Its AI chat test sends a prompt back
+    only when the prompt changed on the way, and only to the person who
+    sent it.
+  </p>
+
   <h3>Generator output being predictable for a given seed</h3>
   <p>
     The <code>/generate/</code> tool uses a seeded pseudo-random number

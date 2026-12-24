@@ -1,0 +1,517 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import SponsorAd from "@/components/SponsorAd.astro";
+import { sampleData } from "@/data/sample-data";
+import { METHODS } from "@/lib/upload-test/methods";
+export const prerender = true;
+
+const sampleRows = sampleData.slice(0, 10);
+const sampleText = [
+  "Name,SSN,Credit card",
+  ...sampleRows.map((r) => `${r.name},${r.ssn},${r.ccn}`),
+].join("\n");
+const samplePrompt = [
+  "Sort these customers by last name and turn them into a table:",
+  ...sampleRows.slice(0, 4).map((r) => `${r.name}, SSN ${r.ssn}, card ${r.ccn}`),
+].join("\n");
+
+const scriptExamples = `# Upload a file with PUT
+curl -sS -X PUT "https://dlptest.com/api/upload-test/" \\
+  --data-binary @./your-local-file.csv
+
+# Send text as JSON
+curl -sS "https://dlptest.com/api/upload-test/" \\
+  -H "Content-Type: application/json" \\
+  -d '{"message":"sample payload"}'`;
+---
+<BaseLayout
+  title="Web Upload Test"
+  webApp
+  description={`Send the same fake data ${METHODS.length} different ways, including over a WebSocket, and see which ones your DLP catches. Includes an AI chat test.`}
+>
+  <h1>Web Upload Test</h1>
+  <p>
+    Websites don't all upload data the same way. This page sends the same fake data {METHODS.length} different ways and shows you which ones got through. The server reads each one and
+    throws it away. Nothing is logged, stored, or forwarded.
+  </p>
+  <p class="muted small" data-protocol></p>
+
+  <section data-upload-test>
+    <div class="inputs">
+      <div class="field">
+        <label for="ut-text">Text to send</label>
+        <textarea id="ut-text" spellcheck="false" data-text>{sampleText}</textarea>
+      </div>
+      <div class="field">
+        <label for="ut-file">File to send (optional)</label>
+        <input id="ut-file" type="file" aria-describedby="ut-file-hint" data-file />
+        <p id="ut-file-hint" class="muted small">
+          Up to 10 MB. If you don't pick one, the file tests send the text box as a .csv file.
+        </p>
+        <p class="problem small" role="alert" data-file-problem></p>
+        <button type="button" class="button-outline small-button" data-file-clear hidden>Remove file</button>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="button" data-run-all>Run all {METHODS.length} tests</button>
+      <button type="button" class="button-outline" data-stop hidden>Stop</button>
+      <p class="summary" role="status" data-summary></p>
+    </div>
+
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr><th>Method</th><th>Result</th><th><span class="sr-only">Run</span></th></tr>
+        </thead>
+        <tbody>
+          {METHODS.map((m) => (
+            <tr data-method={m.id}>
+              <td class="method">
+                <strong>{m.name}</strong>
+                <span class="muted small">{m.detail}</span>
+              </td>
+              <td class="result" data-result><span class="muted small">Not run yet</span></td>
+              <td class="run"><button type="button" class="button-outline small-button" data-run aria-label={`Run ${m.name}`}>Run</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <h2>What the results mean</h2>
+  <ul>
+    <li><strong>Got through:</strong> the data arrived exactly as it was sent. If your DLP only monitors, check its console for an incident.</li>
+    <li><strong>Blocked:</strong> your data didn't arrive, but harmless text sent the same way did. So something read the content and stopped it.</li>
+    <li><strong>Changed:</strong> something arrived, but it isn't what was sent. Some tools take out the sensitive part and let the rest go.</li>
+    <li><strong>Method blocked:</strong> harmless text didn't get through this way either. The whole method is blocked or doesn't work on your network, so this doesn't tell you anything about your DLP policy.</li>
+  </ul>
+  <p>
+    Each test adds a line with its name and a run ID to the top of the text, so you can match it
+    to an incident in your console. A file you pick is sent as is.
+  </p>
+
+  <h2>What this doesn't test</h2>
+  <p>
+    A script on this page sends the data. That works for anything that reads web traffic, like a
+    proxy, an SSE, a browser extension, or an agent that inspects what the browser sends. If your
+    agent watches copy and paste or file selection, paste the data into the box and pick a real
+    file yourself.
+  </p>
+
+  <SponsorAd unit="billboard" />
+
+  <h2 id="ai-chat">AI chat test</h2>
+  <p>
+    A lot of AI tools send your prompt as JSON and stream the answer back. Some use a WebSocket.
+    This chat can do both. There's no AI behind it. It tells you if your prompt arrived, and if
+    something changed it on the way, it shows you what arrived. Use it to check what your DLP
+    redacts.
+  </p>
+  <p>
+    If your policy only covers certain AI sites, like chatgpt.com or claude.ai, add dlptest.com to
+    it first.
+  </p>
+
+  <form class="chat" data-chat data-sample={samplePrompt}>
+    <div class="chat__log" role="log" aria-label="Chat" data-chat-log>
+      <p class="muted small" data-chat-empty>Type a prompt, or paste something from <a href="/sample-data/">Sample Data</a>.</p>
+    </div>
+    <label class="sr-only" for="chat-prompt">Prompt</label>
+    <textarea id="chat-prompt" rows="4" spellcheck="false" placeholder="Message the fake AI" data-chat-prompt></textarea>
+    <div class="actions">
+      <button type="submit" data-chat-send>Send</button>
+      <button type="button" class="button-outline" data-chat-sample>Fill in a sample</button>
+      <fieldset class="transport">
+        <legend class="sr-only">Send the prompt over</legend>
+        <label><input type="radio" name="transport" value="post" checked /> Web request</label>
+        <label><input type="radio" name="transport" value="socket" /> WebSocket</label>
+      </fieldset>
+    </div>
+  </form>
+
+  <h2>Test with curl or scripts</h2>
+  <p>
+    The endpoint is <code>/api/upload-test/</code>. It takes a POST or a PUT up to 15 MB and
+    answers with the size and CRC-32 of what arrived. For a WebSocket, connect to <code>wss://dlptest.com/api/upload-test/</code>, send your data, then send <code>done</code> as its own message.
+  </p>
+  <pre><code>{scriptExamples}</code></pre>
+  <p>
+    For one plain form or file upload, use the <a href="/https-post/">HTTPS POST test</a> or the <a href="/http-post/">HTTP POST test</a>.
+  </p>
+</BaseLayout>
+
+<style>
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .inputs {
+    display: grid;
+    gap: 1.25rem;
+    margin: 1.25rem 0;
+  }
+
+  @media (min-width: 720px) {
+    .inputs {
+      grid-template-columns: 3fr 2fr;
+    }
+  }
+
+  .field label {
+    display: block;
+    font-weight: 500;
+    margin-bottom: 0.35rem;
+  }
+
+  #ut-text {
+    min-height: 12rem;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+  }
+
+  input[type="file"] {
+    max-width: 100%;
+    font: inherit;
+  }
+
+  .problem {
+    color: var(--danger);
+    margin: 0.35rem 0;
+  }
+
+  .small-button {
+    padding: 0.35rem 0.9rem;
+    font-size: 0.85rem;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 1rem 0;
+  }
+
+  .actions .summary {
+    margin: 0;
+  }
+
+  /* The site's button style sets display, which would override hidden. */
+  button[hidden] {
+    display: none;
+  }
+
+  button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .method strong,
+  .method span {
+    display: block;
+  }
+
+  .result {
+    min-width: 12rem;
+  }
+
+  .run {
+    width: 1%;
+  }
+
+  /* Built in the script, so the scoped class names don't reach them. */
+  .result :global(.pill) {
+    display: inline-block;
+    padding: 0.1rem 0.6rem;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .result :global(.pill--blocked),
+  .result :global(.pill--changed) {
+    color: color-mix(in srgb, var(--success) 70%, var(--text));
+  }
+
+  .result :global(.pill--through) {
+    color: color-mix(in srgb, var(--warning) 65%, var(--text));
+  }
+
+  .result :global(.pill--method),
+  .result :global(.pill--skipped) {
+    color: var(--text-dim);
+  }
+
+  .result :global(.pill--error) {
+    color: var(--danger);
+  }
+
+  .result :global(.detail) {
+    display: block;
+    margin-top: 0.25rem;
+    color: var(--text-dim);
+    font-size: 0.9rem;
+  }
+
+  .chat {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    margin: 1.25rem 0;
+  }
+
+  .chat .actions {
+    margin-bottom: 0;
+  }
+
+  .chat textarea {
+    background: var(--bg);
+  }
+
+  .chat__log {
+    max-height: 26rem;
+    overflow-y: auto;
+    margin-bottom: 1rem;
+  }
+
+  .chat__log :global(.bubble) {
+    width: fit-content;
+    max-width: min(90%, 44rem);
+    margin: 0 0 0.75rem;
+    padding: 0.6rem 0.9rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .chat__log :global(.bubble--you) {
+    margin-left: auto;
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  }
+
+  .chat__log :global(.bubble blockquote) {
+    margin: 0.5rem 0 0;
+    padding-left: 0.75rem;
+    border-left: 3px solid var(--border);
+  }
+
+  .transport {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+</style>
+
+<script>
+  import { sendPrompt, type Transport } from "@/lib/upload-test/chat";
+  import {
+    METHODS,
+    fileProblem,
+    harmlessPayload,
+    newRunId,
+    payloadFor,
+    type UploadMethod,
+  } from "@/lib/upload-test/methods";
+  import { judge, type Outcome, type Verdict } from "@/lib/upload-test/verdict";
+
+  const LABELS: Record<Outcome, string> = {
+    through: "Got through",
+    blocked: "Blocked",
+    changed: "Changed",
+    method: "Method blocked",
+    error: "Server error",
+    skipped: "Not tested",
+  };
+
+  const isAbort = (err: unknown) => err instanceof DOMException && err.name === "AbortError";
+
+  function element(tag: string, className: string, text: string): HTMLElement {
+    const el = document.createElement(tag);
+    el.className = className;
+    el.textContent = text;
+    return el;
+  }
+
+  const protocolNote = document.querySelector<HTMLElement>("[data-protocol]");
+  if (protocolNote) {
+    protocolNote.textContent =
+      location.protocol === "https:"
+        ? "This page loaded over HTTPS, so every test is encrypted. Load it over http:// to run the same tests in cleartext."
+        : "This page loaded over http://, so every test goes out in cleartext.";
+  }
+
+  function initUploads(root: HTMLElement) {
+    const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
+    const text = find<HTMLTextAreaElement>("[data-text]");
+    const fileInput = find<HTMLInputElement>("[data-file]");
+    const fileError = find("[data-file-problem]");
+    const fileClear = find<HTMLButtonElement>("[data-file-clear]");
+    const runAll = find<HTMLButtonElement>("[data-run-all]");
+    const stop = find<HTMLButtonElement>("[data-stop]");
+    const summary = find("[data-summary]");
+    const runButtons = [...root.querySelectorAll<HTMLButtonElement>("[data-run]")];
+    let current: AbortController | null = null;
+
+    const resultCell = (id: string) => find(`[data-method="${id}"] [data-result]`);
+
+    function show(id: string, verdict: Verdict) {
+      resultCell(id).replaceChildren(
+        element("span", `pill pill--${verdict.outcome}`, LABELS[verdict.outcome]),
+        element("span", "detail", verdict.detail),
+      );
+    }
+
+    async function runOne(method: UploadMethod, runId: string, signal: AbortSignal): Promise<Outcome> {
+      const cell = resultCell(method.id);
+      cell.textContent = "Sending…";
+      try {
+        const payload = payloadFor(method, runId, text.value, fileInput.files?.[0] ?? null);
+        const { bytes, attempt } = await method.send(payload, signal);
+        const verdict = await judge(bytes, attempt, async () => {
+          cell.textContent = "Stopped. Checking with harmless text…";
+          return (await method.send(harmlessPayload(), signal)).attempt;
+        });
+        show(method.id, verdict);
+        return verdict.outcome;
+      } catch (err) {
+        if (signal.aborted) {
+          cell.textContent = "Stopped by you";
+          throw err;
+        }
+        // The browser couldn't build the upload, e.g. the picked file moved.
+        show(method.id, { outcome: "skipped", detail: `Couldn't send it: ${(err as Error).message}` });
+        return "skipped";
+      }
+    }
+
+    // One at a time, so incidents show up in the DLP console in this order.
+    async function run(methods: UploadMethod[]) {
+      if (current) return;
+      const controller = (current = new AbortController());
+      const runId = newRunId();
+      const tally = new Map<Outcome, number>();
+      runAll.disabled = true;
+      for (const button of runButtons) button.disabled = true;
+      stop.hidden = false;
+      // Old results would read as part of this run if it's stopped halfway.
+      for (const { id } of methods) resultCell(id).textContent = "Not run yet";
+      try {
+        for (const [i, method] of methods.entries()) {
+          summary.textContent = `Run ${runId}: ${i + 1} of ${methods.length}`;
+          const outcome = await runOne(method, runId, controller.signal);
+          tally.set(outcome, (tally.get(outcome) ?? 0) + 1);
+        }
+        const counts = [...tally].map(([outcome, n]) => `${n} ${LABELS[outcome].toLowerCase()}`);
+        summary.textContent = `Run ${runId}: ${counts.join(", ")}`;
+      } catch (err) {
+        if (!isAbort(err)) throw err;
+        summary.textContent = `Run ${runId}: stopped`;
+      } finally {
+        current = null;
+        runAll.disabled = false;
+        for (const button of runButtons) button.disabled = false;
+        stop.hidden = true;
+      }
+    }
+
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files?.[0];
+      const problem = file ? fileProblem(file) : null;
+      fileError.textContent = problem ?? "";
+      if (problem) fileInput.value = "";
+      fileClear.hidden = !fileInput.files?.length;
+    });
+    fileClear.addEventListener("click", () => {
+      fileInput.value = "";
+      fileClear.hidden = true;
+    });
+    runAll.addEventListener("click", () => run(METHODS));
+    stop.addEventListener("click", () => current?.abort());
+    for (const button of runButtons) {
+      const id = button.closest<HTMLElement>("[data-method]")?.dataset.method;
+      const method = METHODS.find((m) => m.id === id);
+      if (method) button.addEventListener("click", () => run([method]));
+    }
+  }
+
+  function initChat(form: HTMLFormElement) {
+    const log = form.querySelector<HTMLElement>("[data-chat-log]")!;
+    const prompt = form.querySelector<HTMLTextAreaElement>("[data-chat-prompt]")!;
+    const send = form.querySelector<HTMLButtonElement>("[data-chat-send]")!;
+    const silent = { onDelta() {}, onArrived() {} };
+
+    function bubble(who: "you" | "reply", content: string): HTMLElement {
+      form.querySelector("[data-chat-empty]")?.remove();
+      const el = element("div", `bubble bubble--${who}`, content);
+      log.append(el);
+      log.scrollTop = log.scrollHeight;
+      return el;
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const content = prompt.value;
+      if (!content.trim() || send.disabled) return;
+      const transport = new FormData(form).get("transport") as Transport;
+      const { signal } = new AbortController();
+      bubble("you", content);
+      const reply = bubble("reply", "");
+      prompt.value = "";
+      send.disabled = true;
+      try {
+        const attempt = await sendPrompt(content, transport, signal, {
+          onDelta(delta) {
+            reply.append(delta);
+            log.scrollTop = log.scrollHeight;
+          },
+          onArrived(arrived) {
+            reply.append(element("blockquote", "", arrived));
+            log.scrollTop = log.scrollHeight;
+          },
+        });
+        const verdict = await judge(new TextEncoder().encode(content), attempt, () =>
+          sendPrompt("Hello from DLP Test.", transport, signal, silent),
+        );
+        if (verdict.outcome === "blocked") {
+          reply.textContent = "Your prompt didn't get here, but a harmless one did. Something read it and blocked it.";
+        } else if (verdict.outcome === "method") {
+          reply.textContent =
+            "Your prompt didn't get here, and a harmless one didn't either. The whole chat is blocked or can't connect, so this doesn't tell you anything about your DLP policy.";
+        } else if (verdict.outcome === "error") {
+          reply.textContent = verdict.detail;
+        }
+        log.scrollTop = log.scrollHeight;
+      } finally {
+        send.disabled = false;
+      }
+    });
+
+    prompt.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+      event.preventDefault();
+      form.requestSubmit();
+    });
+    form.querySelector("[data-chat-sample]")!.addEventListener("click", () => {
+      prompt.value = form.dataset.sample ?? "";
+      prompt.focus();
+    });
+  }
+
+  document.querySelectorAll<HTMLElement>("[data-upload-test]").forEach(initUploads);
+  document.querySelectorAll<HTMLFormElement>("[data-chat]").forEach(initChat);
+</script>

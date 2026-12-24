@@ -139,6 +139,7 @@ const nav: Array<NavLink | { label: string; children: NavLink[] }> = [
       { href: "/mcp/", label: "MCP Server" },
       { href: "/regex/", label: "Regex Test" },
       { href: "/endpoint-dlp-test-plan/", label: "Test Plan" },
+      { href: "/upload-test/", label: "Web Upload Test" },
     ],
   },
   // Classification Test (/inspect-data/) is hidden from nav until the real UI
@@ -172,6 +173,7 @@ const TOP_LEVEL_PATHS = new Set<string>([
   "/regex",
   "/mcp",
   "/endpoint-dlp-test-plan",
+  "/upload-test",
 ]);
 
 function isActive(href: string) {

@@ -6,6 +6,7 @@
 
 - [HTTP POST Test](https://dlptest.com/http-post/): Submit text or files over plain, unencrypted HTTP to a safe endpoint that discards the body. For network DLP, taps, and passive monitors. API: POST to https://dlptest.com/api/http-post/
 - [HTTPS POST Test](https://dlptest.com/https-post/): The same accept-and-discard endpoint over TLS, for SSL-inspecting proxies, ICAP integrations, and SSE/SASE agents.
+- [Web Upload Test](https://dlptest.com/upload-test/): Sends the same fake data 11 ways (form, multipart, XHR, plain text, JSON, base64, PUT, split, gzip, WebSocket text and binary) and shows which got through, were blocked, or were changed. Includes an AI chat test with no AI behind it. API: POST, PUT, or WebSocket to https://dlptest.com/api/upload-test/, which answers with the size and CRC-32 of what arrived.
 - [FTP & S3 Test](https://dlptest.com/ftp-test/): Public FTP server (ftp.dlptest.com) with published credentials; uploads are deleted automatically after a short retention period.
 - [MCP Server](https://dlptest.com/mcp/): A public Model Context Protocol server (https://mcp.dlptest.com/api/mcp/) that returns synthetic PII/PCI/PHI, for testing whether DLP or CASB tooling can inspect agentic tool traffic.
 
