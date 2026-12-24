@@ -183,7 +183,7 @@ const faqs = [
       <ul>
         <li>These tools change fast. New sites, upload methods, and browser extensions show up all the time, so re-test at least quarterly.</li>
         <li>A personal account and a corporate account on the same AI tool can get different policies, like <code>chat.openai.com</code> and <code>chatgpt.com/enterprise</code>. Test both.</li>
-        <li>Some tools redact the sensitive data and let the user continue with the redacted prompt. Test that the redaction does what you think it does.</li>
+        <li>Some tools redact the sensitive data and let the user continue with the redacted prompt. Test that the redaction does what you think it does. The <a href="/upload-test/#ai-chat">AI chat test</a> shows you what your prompt looked like when it arrived.</li>
       </ul>`,
   },
   {
@@ -375,6 +375,11 @@ const faqJsonLd = JSON.stringify({
         <h3>HTTP(S) POST test</h3>
         <p>Send text and files over plain HTTP or HTTPS. Nothing gets stored. The server reads it and throws it away.</p>
         <p><a href="/http-post/">HTTP POST Test →</a>{" · "}<a href="/https-post/">HTTPS POST Test →</a></p>
+      </div>
+      <div class="card">
+        <h3>Web Upload Test</h3>
+        <p>Send the same data 11 different ways, including over a WebSocket, and see which ones your DLP catches. There's an AI chat test too.</p>
+        <p><a href="/upload-test/">Run the upload tests →</a></p>
       </div>
       <div class="card">
         <h3>FTP Test</h3>
