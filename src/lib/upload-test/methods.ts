@@ -269,7 +269,6 @@ export const METHODS: UploadMethod[] = [
       const blob = await new Response(file.stream().pipeThrough(new CompressionStream("gzip"))).blob();
       const zipped = new File([blob], `${file.name}.gz`, { type: "application/gzip" });
       return {
-        what: zipped.name,
         bytes: await fileBytes(zipped),
         attempt: await post({ body: fileForm(zipped) }, zipped.size, signal),
       };
