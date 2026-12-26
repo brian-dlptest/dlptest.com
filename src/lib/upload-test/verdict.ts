@@ -26,6 +26,8 @@ export type Attempt =
 export interface Sent {
   bytes: Uint8Array;
   attempt: Attempt;
+  /** Names it in the result: a file name, or "text". */
+  what?: string;
 }
 
 export type Outcome =
@@ -106,7 +108,7 @@ async function sizeRatio(a: Uint8Array, b: Uint8Array): Promise<number> {
  * was fast enough that the data had plenty of time to arrive too.
  */
 export async function judge(
-  { bytes: sent, attempt }: Sent,
+  { bytes: sent, attempt, what }: Sent,
   sendHarmless: () => Promise<Sent>,
   now: () => number = () => performance.now(),
 ): Promise<Verdict> {
@@ -115,12 +117,13 @@ export async function judge(
     return { outcome: "error", detail: `The server said no: ${attempt.refusal.message}` };
   }
   if (attempt.kind === "arrived") {
+    const data = inBytes(sent.byteLength) + (what ? ` of ${what}` : "");
     if (matches(sent, attempt.receipt)) {
-      return { outcome: "through", detail: `All ${inBytes(sent.byteLength)} arrived.` };
+      return { outcome: "through", detail: `All ${data} arrived.` };
     }
     return {
       outcome: "changed",
-      detail: `Sent ${inBytes(sent.byteLength)}, and ${inBytes(attempt.receipt.bytes)} arrived with different content.`,
+      detail: `Sent ${data}, and ${inBytes(attempt.receipt.bytes)} arrived with different content.`,
     };
   }
   const started = now();

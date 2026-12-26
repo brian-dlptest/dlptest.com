@@ -175,17 +175,8 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+/** In the order they run and show on the page: the file ones, then the text ones. */
 export const METHODS: UploadMethod[] = [
-  {
-    id: "form",
-    name: "Form fields",
-    detail: "A web form, sent as URL-encoded text",
-    uses: "text",
-    send: async ({ text }, signal) => ({
-      bytes: utf8(text),
-      attempt: await post({ body: new URLSearchParams({ message: text }) }, text.length, signal),
-    }),
-  },
   {
     id: "file",
     name: "File upload",
@@ -204,34 +195,6 @@ export const METHODS: UploadMethod[] = [
     send: async ({ file }, signal) => ({
       bytes: await fileBytes(file),
       attempt: await xhr(fileForm(file), file.size, signal),
-    }),
-  },
-  {
-    id: "text",
-    name: "Plain text",
-    detail: "A POST with the text as the whole body",
-    uses: "text",
-    send: async ({ text }, signal) => ({
-      bytes: utf8(text),
-      attempt: await post(
-        { body: text, headers: { "Content-Type": "text/plain" } },
-        text.length,
-        signal,
-      ),
-    }),
-  },
-  {
-    id: "json",
-    name: "JSON",
-    detail: "How web apps and APIs usually send text",
-    uses: "text",
-    send: async ({ text }, signal) => ({
-      bytes: utf8(text),
-      attempt: await post(
-        { body: JSON.stringify({ message: text }), headers: { "Content-Type": "application/json" } },
-        text.length,
-        signal,
-      ),
     }),
   },
   {
@@ -306,20 +269,11 @@ export const METHODS: UploadMethod[] = [
       const blob = await new Response(file.stream().pipeThrough(new CompressionStream("gzip"))).blob();
       const zipped = new File([blob], `${file.name}.gz`, { type: "application/gzip" });
       return {
+        what: zipped.name,
         bytes: await fileBytes(zipped),
         attempt: await post({ body: fileForm(zipped) }, zipped.size, signal),
       };
     },
-  },
-  {
-    id: "ws-text",
-    name: "WebSocket text",
-    detail: "One text message on an open connection, how live chat works",
-    uses: "text",
-    send: async ({ text }, signal) => ({
-      bytes: utf8(text),
-      attempt: await socketUpload(text, signal),
-    }),
   },
   {
     id: "ws-file",
@@ -330,6 +284,54 @@ export const METHODS: UploadMethod[] = [
       const bytes = await fileBytes(file);
       return { bytes, attempt: await socketUpload(bytes, signal) };
     },
+  },
+  {
+    id: "form",
+    name: "Form fields",
+    detail: "A web form, sent as URL-encoded text",
+    uses: "text",
+    send: async ({ text }, signal) => ({
+      bytes: utf8(text),
+      attempt: await post({ body: new URLSearchParams({ message: text }) }, text.length, signal),
+    }),
+  },
+  {
+    id: "text",
+    name: "Plain text",
+    detail: "A POST with the text as the whole body",
+    uses: "text",
+    send: async ({ text }, signal) => ({
+      bytes: utf8(text),
+      attempt: await post(
+        { body: text, headers: { "Content-Type": "text/plain" } },
+        text.length,
+        signal,
+      ),
+    }),
+  },
+  {
+    id: "json",
+    name: "JSON",
+    detail: "How web apps and APIs usually send text",
+    uses: "text",
+    send: async ({ text }, signal) => ({
+      bytes: utf8(text),
+      attempt: await post(
+        { body: JSON.stringify({ message: text }), headers: { "Content-Type": "application/json" } },
+        text.length,
+        signal,
+      ),
+    }),
+  },
+  {
+    id: "ws-text",
+    name: "WebSocket text",
+    detail: "One text message on an open connection, how live chat works",
+    uses: "text",
+    send: async ({ text }, signal) => ({
+      bytes: utf8(text),
+      attempt: await socketUpload(text, signal),
+    }),
   },
 ];
 
