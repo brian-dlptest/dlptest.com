@@ -81,6 +81,14 @@ async function verdict(attempt, control, took = 200, size = sent.byteLength) {
   return (await judge({ bytes: sent, attempt }, sendHarmless, () => clock)).outcome;
 }
 check("identical data got through", (await verdict(arrived, stopped)) === "through");
+const detailFor = async (attempt, what) => (await judge({ bytes: sent, attempt, what }, () => {})).detail;
+const other = { kind: "arrived", receipt: receiptFor(utf8("something else")) };
+check(
+  "the result names what was sent",
+  (await detailFor(arrived, "customers.csv")) === `All ${sent.byteLength} bytes of customers.csv arrived.` &&
+    (await detailFor(other, "text")).startsWith(`Sent ${sent.byteLength} bytes of text, and 14 bytes arrived`),
+);
+check("the chat test has nothing to name", (await detailFor(arrived)) === `All ${sent.byteLength} bytes arrived.`);
 const redacted = { kind: "arrived", receipt: receiptFor(utf8(content.replace("489-36-8350", "XXX-XX-XXXX"))) };
 check("same length, different content is changed", (await verdict(redacted, stopped)) === "changed");
 check("an error from our server isn't a block", (await verdict({ kind: "refused", refusal: { message: "" } }, stopped)) === "error");
