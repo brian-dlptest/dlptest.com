@@ -1,65 +1,37 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import CopyCode from "@/components/CopyCode.astro";
 import SponsorAd from "@/components/SponsorAd.astro";
 export const prerender = true;
 
-const claudeCodeCliExample = `# Add via the Claude Code CLI (one-time setup)
-claude mcp add dlptest --transport http https://mcp.dlptest.com/api/mcp/`;
+const MCP_URL = "https://mcp.dlptest.com/api/mcp/";
 
-const claudeCodeJsonExample = `// .claude/settings.json (project) or ~/.claude.json (global)
-{
+// Install links. Each one opens the client with the server filled in, and the
+// client asks before it adds anything. Formats:
+//   Claude:  https://claude.com/docs/connectors/building/directory-vs-custom
+//   Cursor:  https://cursor.com/docs/mcp/install-links
+//   VS Code: https://code.visualstudio.com/api/extension-guides/ai/mcp
+const claudeQuery = `modal=add-custom-connector&connectorName=dlptest&connectorUrl=${encodeURIComponent(MCP_URL)}`;
+const claudeLink = `https://claude.ai/customize/connectors?${claudeQuery}`;
+const claudeOrgLink = `https://claude.ai/admin-settings/connectors?${claudeQuery}`;
+const cursorLink = `cursor://anysphere.cursor-deeplink/mcp/install?name=dlptest&config=${encodeURIComponent(btoa(JSON.stringify({ url: MCP_URL })))}`;
+const vsCodeLink = `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: "dlptest", type: "http", url: MCP_URL }))}`;
+
+// --scope user: without it, Claude Code only adds the server to the folder you're in.
+const claudeCodeCommand = `claude mcp add --scope user --transport http dlptest ${MCP_URL}`;
+const codexCommand = `codex mcp add dlptest --url ${MCP_URL}`;
+const copilotCommand = `copilot mcp add --transport http dlptest ${MCP_URL}`;
+const devinCommand = `devin mcp add --scope user dlptest ${MCP_URL}`;
+
+const agentPrompt = `Add the DLPTest MCP server to this tool and name it dlptest. It's a remote HTTP server at ${MCP_URL} and it has no login. The steps for each client are at https://dlptest.com/mcp-setup-readme.md`;
+
+// Shared by Claude Code, VS Code and Cursor. Don't add the "tools" field from the
+// VS Code docs: Claude Code rejects it and skips the server.
+const jsonConfig = `{
   "mcpServers": {
     "dlptest": {
       "type": "http",
-      "url": "https://mcp.dlptest.com/api/mcp/"
-    }
-  }
-}`;
-
-const claudeDesktopConfig = `// claude_desktop_config.json
-// macOS: ~/Library/Application Support/Claude/
-// Windows: %APPDATA%\\Claude\\
-{
-  "mcpServers": {
-    "dlptest": {
-      "type": "http",
-      "url": "https://mcp.dlptest.com/api/mcp/"
-    }
-  }
-}`;
-
-const cursorConfig = `// .cursor/mcp.json (project) or ~/.cursor/mcp.json (global)
-{
-  "mcpServers": {
-    "dlptest": {
-      "url": "https://mcp.dlptest.com/api/mcp/"
-    }
-  }
-}`;
-
-const windsurfConfig = `// ~/.codeium/windsurf/mcp_config.json
-{
-  "mcpServers": {
-    "dlptest": {
-      "serverUrl": "https://mcp.dlptest.com/api/mcp/"
-    }
-  }
-}`;
-
-const vsCodeConfig = `// .vscode/mcp.json (project root)
-{
-  "servers": {
-    "dlptest": {
-      "type": "http",
-      "url": "https://mcp.dlptest.com/api/mcp/"
-    }
-  }
-}`;
-
-const genericConfig = `{
-  "mcpServers": {
-    "dlptest": {
-      "url": "https://mcp.dlptest.com/api/mcp/"
+      "url": "${MCP_URL}"
     }
   }
 }`;
@@ -216,8 +188,8 @@ const localConfig = `// Local instance (npm run dev → http://localhost:4321)
   <h1>MCP Server Test</h1>
   <p>
     <strong><code>https://mcp.dlptest.com/api/mcp/</code></strong> is a public <a href="https://modelcontextprotocol.io/" target="_blank" rel="noopener noreferrer">Model Context Protocol</a> server. It has the same fake PII, PCI, and PHI generators as this site, but over MCP
-    instead of a web page. Point any MCP-capable agent at it and the tool calls run over real
-    HTTP that your DLP can inspect.
+    instead of a web page. Connect an agent that runs on your computer, and the tool calls go
+    over real HTTP that your DLP can inspect.
   </p>
   <p class="muted small">
     All of the data is fake. Nothing you send to the tools is stored, logged, or forwarded.
@@ -228,95 +200,121 @@ const localConfig = `// Local instance (npm run dev → http://localhost:4321)
   <SponsorAd unit="billboard" />
 
   <!-- ── SETUP ─────────────────────────────────────────────── -->
-  <h2>Setup</h2>
+  <h2 id="setup">Setup</h2>
+  <p>Pick your client. There's no login and no API key.</p>
 
-  <div class="setup-grid">
+  <p class="setup-note">
+    <strong>Testing network DLP?</strong> Use a client that runs on your own computer, like Claude
+    Code, Codex, Cursor, or VS Code. The Claude apps and cloud agents connect from the
+    vendor's servers, so your proxy never sees the tool calls.
+  </p>
 
-    <div class="setup-card setup-card--difm">
-      <div class="setup-card-header">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-        <h3>Do It For Me</h3>
+  <div class="setup-list">
+    <section class="setup-row">
+      <div>
+        <h3>Claude Code</h3>
+        <p>Adds it to all of your projects.</p>
       </div>
-      <p>
-        Download the setup file and drop it anywhere in your repository.
-        When you ask your AI coding agent to set up the DLPTest MCP server, it
-        will use this file to configure the connection.
-      </p>
-      <a href="/mcp-setup-readme.md" download class="download-btn">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        Download mcp-setup-readme.md
-      </a>
-    </div>
-
-    <div class="setup-card setup-card--diy">
-      <div class="setup-card-header">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-        <h3>Do It Yourself</h3>
+      <div>
+        <CopyCode code={claudeCodeCommand} label="the Claude Code command" />
       </div>
-      <p>Pick your tool and follow the steps to connect manually.</p>
+    </section>
 
-      <details class="accordion">
-        <summary>Claude Code <span class="badge">CLI</span></summary>
-        <div class="accordion-body">
-          <p class="step">Step 1:Run the CLI command (adds to your user config):</p>
-          <pre><code>{claudeCodeCliExample}</code></pre>
-          <p class="step">Step 2:Or add JSON directly to <code>.claude/settings.json</code> (project) or <code>~/.claude.json</code> (global):</p>
-          <pre><code>{claudeCodeJsonExample}</code></pre>
-          <p class="step">Step 3:Verify: ask your agent <em>"List the tools on the dlptest MCP server."</em></p>
-        </div>
-      </details>
+    <section class="setup-row">
+      <div>
+        <h3>Claude</h3>
+        <p>Web, desktop, and mobile.</p>
+      </div>
+      <div>
+        <a class="button setup-btn" href={claudeLink} target="_blank" rel="noopener noreferrer">Add to Claude</a>
+        <p>
+          Opens Claude with the server URL filled in. Click Continue, then Add. On a Team or
+          Enterprise plan, an Owner has to <a href={claudeOrgLink} target="_blank" rel="noopener noreferrer">add it for the organization</a>.
+        </p>
+      </div>
+    </section>
 
-      <details class="accordion">
-        <summary>Claude Desktop / Anthropic Agent</summary>
-        <div class="accordion-body">
-          <p class="step">Step 1:Open <code>claude_desktop_config.json</code>:</p>
-          <ul>
-            <li>macOS: <code>~/Library/Application Support/Claude/</code></li>
-            <li>Windows: <code>%APPDATA%\Claude\</code></li>
-          </ul>
-          <p class="step">Step 2:Add the server entry:</p>
-          <pre><code>{claudeDesktopConfig}</code></pre>
-          <p class="step">Step 3:Restart Claude Desktop and verify the dlptest tools appear.</p>
-        </div>
-      </details>
+    <section class="setup-row">
+      <div>
+        <h3>Codex</h3>
+        <p>The ChatGPT desktop app and the Codex IDE extension use the same setup.</p>
+      </div>
+      <div>
+        <CopyCode code={codexCommand} label="the Codex command" />
+      </div>
+    </section>
 
-      <details class="accordion">
-        <summary>Cursor</summary>
-        <div class="accordion-body">
-          <p class="step">Step 1:Create or edit <code>.cursor/mcp.json</code> in your project root (or <code>~/.cursor/mcp.json</code> for global access):</p>
-          <pre><code>{cursorConfig}</code></pre>
-          <p class="step">Step 2:Reload Cursor. The dlptest tools should appear in the MCP panel.</p>
-        </div>
-      </details>
+    <section class="setup-row">
+      <div>
+        <h3>Cursor</h3>
+        <p>Now called Grok Build.</p>
+      </div>
+      <div>
+        <a class="button setup-btn" href={cursorLink}>Add to Cursor</a>
+        <p>Opens the app and asks before it installs.</p>
+      </div>
+    </section>
 
-      <details class="accordion">
-        <summary>Windsurf</summary>
-        <div class="accordion-body">
-          <p class="step">Step 1:Edit <code>~/.codeium/windsurf/mcp_config.json</code>. Windsurf uses SSE transport, so the URL ends in <code>/sse</code>:</p>
-          <pre><code>{windsurfConfig}</code></pre>
-          <p class="step">Step 2:Reload Windsurf and confirm the server is listed under MCP Servers.</p>
-        </div>
-      </details>
+    <section class="setup-row">
+      <div>
+        <h3>VS Code</h3>
+        <p>With GitHub Copilot.</p>
+      </div>
+      <div>
+        <a class="button setup-btn" href={vsCodeLink}>Add to VS Code</a>
+        <p>Opens the app and asks before it installs.</p>
+      </div>
+    </section>
 
-      <details class="accordion">
-        <summary>VS Code <span class="badge">GitHub Copilot</span></summary>
-        <div class="accordion-body">
-          <p class="step">Step 1:Create <code>.vscode/mcp.json</code> in your project root:</p>
-          <pre><code>{vsCodeConfig}</code></pre>
-          <p class="step">Step 2:Open the Copilot chat panel. The dlptest tools should appear in the tool list.</p>
-        </div>
-      </details>
-
-      <details class="accordion">
-        <summary>Other MCP Clients</summary>
-        <div class="accordion-body">
-          <p>Use the standard <code>mcpServers</code> config format your client expects:</p>
-          <pre><code>{genericConfig}</code></pre>
-        </div>
-      </details>
-    </div>
-
+    <section class="setup-row">
+      <div>
+        <h3>Have your agent do it</h3>
+        <p>Paste this into the agent you want to connect.</p>
+      </div>
+      <div>
+        <CopyCode code={agentPrompt} label="the setup prompt" />
+      </div>
+    </section>
   </div>
+
+  <details class="accordion">
+    <summary>Set it up by hand, or use another client</summary>
+    <div class="accordion-body">
+      <p>Claude Code, VS Code, and Cursor all take the same JSON:</p>
+      <CopyCode code={jsonConfig} label="the JSON config" />
+      <p>Put it in the file for your client:</p>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>Client</th><th>One project</th><th>All projects</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Claude Code</td><td><code>.mcp.json</code></td><td>Use the command above</td></tr>
+            <tr><td>VS Code and Copilot CLI</td><td><code>.mcp.json</code></td><td><code>~/.copilot/mcp-config.json</code></td></tr>
+            <tr><td>Cursor / Grok Build</td><td><code>.cursor/mcp.json</code></td><td><code>~/.cursor/mcp.json</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h4>Copilot CLI</h4>
+      <CopyCode code={copilotCommand} label="the Copilot CLI command" />
+      <h4>Devin CLI and Devin Desktop (used to be Windsurf)</h4>
+      <CopyCode code={devinCommand} label="the Devin command" />
+      <h4>Claude Desktop</h4>
+      <p>
+        Use the Add to Claude button. Don't put the URL in <code>claude_desktop_config.json</code>.
+        That file is only for servers that run on your computer.
+      </p>
+      <h4>Anything else</h4>
+      <p>It's a Streamable HTTP server with no login. Give your client this URL:</p>
+      <CopyCode code={MCP_URL} label="the server URL" />
+    </div>
+  </details>
+
+  <h3>Check that it worked</h3>
+  <p>
+    Ask your agent to <em>list the tools on the dlptest MCP server</em>. Then ask it to run <code>probe_request</code>. That one returns the IP address the server saw, so you can tell if the call came
+    from your network.
+  </p>
 
   <!-- ── HOW TO USE ─────────────────────────────────────────── -->
   <h2>How to Use</h2>
@@ -622,104 +620,51 @@ const localConfig = `// Local instance (npm run dev → http://localhost:4321)
     color: var(--text-dim);
   }
 
-  /* ── Step labels ───────────────────────────────────── */
-  .step {
-    font-size: 0.85rem;
-    color: var(--text-dim);
-    margin: 1rem 0 0.35rem;
+  /* ── Setup ─────────────────────────────────────────── */
+  .setup-note {
+    max-width: none;
+    padding: 0.75rem 1rem;
+    border-left: 3px solid var(--warning);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    background: var(--bg-elev);
   }
-  .step:first-child { margin-top: 0; }
 
-  /* ── Badge ─────────────────────────────────────────── */
-  .badge {
-    font-size: 0.7rem;
-    font-weight: 600;
-    padding: 0.15em 0.5em;
-    border-radius: 4px;
-    background: var(--surface);
-    color: var(--text-dim);
+  .setup-list {
+    margin: 1.25rem 0;
     border: 1px solid var(--border);
-    vertical-align: middle;
-    margin-left: 0.25rem;
+    border-radius: var(--radius);
+    background: var(--bg-elev);
   }
 
-  /* ── Setup grid ────────────────────────────────────── */
-  .setup-grid {
+  .setup-row {
     display: grid;
-    grid-template-columns: 1fr 2fr;
-    gap: 1.5rem;
-    margin: 1.25rem 0 2rem;
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+    gap: 0.5rem 1.5rem;
+    align-items: center;
+    padding: 1rem 1.25rem;
+  }
+
+  .setup-row + .setup-row {
+    border-top: 1px solid var(--border);
+  }
+
+  .setup-row h3 {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .setup-row p {
+    margin: 0.3rem 0 0;
+    font-size: 0.875rem;
+    color: var(--text-dim);
+  }
+
+  .setup-btn {
+    padding: 0.5rem 1.1rem;
+    font-size: 0.9rem;
   }
 
   @media (max-width: 700px) {
-    .setup-grid { grid-template-columns: 1fr; }
-  }
-
-  .setup-card {
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 1.25rem 1.5rem;
-    background: var(--bg-elev);
-  }
-
-  .setup-card--difm {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 6%, var(--bg-elev));
-  }
-
-  .setup-card-header {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    margin-bottom: 0.75rem;
-    color: var(--accent);
-  }
-
-  .setup-card-header h3 {
-    margin: 0;
-    font-size: 1rem;
-    color: var(--text);
-  }
-
-  .setup-card > p {
-    margin-top: 0;
-    font-size: 0.9rem;
-    color: var(--text-dim);
-  }
-
-  .setup-card .accordion {
-    border-color: var(--border);
-  }
-
-  .setup-card .accordion summary {
-    background: var(--bg);
-    font-size: 0.9rem;
-  }
-
-  .setup-card .accordion summary:hover {
-    background: var(--bg-elev);
-  }
-
-  /* ── Download button ───────────────────────────────── */
-  .download-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    padding: 0.55rem 1rem;
-    background: var(--accent);
-    color: #fff;
-    border-radius: var(--radius-sm);
-    font-size: 0.875rem;
-    font-weight: 600;
-    text-decoration: none;
-    transition: background var(--transition-fast), box-shadow var(--transition-fast);
-    margin-top: 0.25rem;
-  }
-
-  .download-btn:hover {
-    background: var(--accent-hover);
-    box-shadow: var(--shadow-sm);
-    text-decoration: none;
+    .setup-row { grid-template-columns: minmax(0, 1fr); }
   }
 </style>

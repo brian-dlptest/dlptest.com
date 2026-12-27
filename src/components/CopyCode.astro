@@ -1,0 +1,110 @@
+---
+// A command or config block with a Copy button. The button is hidden until the
+// script runs, so without JS it's a plain code block you can select.
+//
+// `label` says what gets copied, for screen readers: "the Claude Code command".
+interface Props {
+  code: string;
+  label: string;
+}
+
+const { code, label } = Astro.props;
+---
+<div class="copy-code" data-copy-code>
+  <pre><code>{code}</code></pre>
+  <button type="button" class="copy-code-btn" aria-label={`Copy ${label}`} hidden>Copy</button>
+  <span class="visually-hidden" role="status"></span>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLElement>("[data-copy-code]").forEach((block) => {
+    const code = block.querySelector("code");
+    const button = block.querySelector("button");
+    const status = block.querySelector<HTMLElement>("[role=status]");
+    if (!code || !button || !status) return;
+
+    let timer: number | undefined;
+    const show = (text: string, copied: boolean) => {
+      button.textContent = text;
+      button.classList.toggle("copied", copied);
+      status.textContent = text;
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        button.textContent = "Copy";
+        button.classList.remove("copied");
+        status.textContent = "";
+      }, 1500);
+    };
+
+    button.hidden = false;
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? "");
+        show("Copied!", true);
+      } catch {
+        // No clipboard access, which includes every visit over http://. Select the
+        // text so it's one keystroke to copy.
+        getSelection()?.selectAllChildren(code);
+        show("Selected", false);
+      }
+    });
+  });
+</script>
+
+<style>
+  .copy-code {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+    padding: 0.4rem 0.4rem 0.4rem 0.85rem;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+
+  /* Wraps, so a long command is all visible on a phone. Copying still gives one line. */
+  .copy-code pre {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0.3rem 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font-size: 0.82rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .copy-code-btn {
+    flex-shrink: 0;
+    min-width: 4.6rem;
+    padding: 0.3rem 0.6rem;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    background: var(--bg-elev);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    box-shadow: none;
+  }
+
+  /* The base button style would otherwise win over the browser's [hidden] rule. */
+  .copy-code-btn[hidden] {
+    display: none;
+  }
+
+  .copy-code-btn:hover {
+    background: var(--bg-elev);
+    border-color: var(--accent);
+    box-shadow: none;
+    transform: none;
+  }
+
+  .copy-code-btn.copied {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+</style>
