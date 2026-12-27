@@ -1,14 +1,14 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   // Prod Worker name (must match what's already deployed in Cloudflare).
-  // `main` and `assets.directory` are intentionally omitted at the top
-  // level: the @astrojs/cloudflare adapter writes a fully-baked, flattened
-  // wrangler config to `dist/server/wrangler.json` at build time, and the
-  // Vite plugin would otherwise fail validating `main` before the build
-  // creates it. Deploys use the generated flattened config (see
-  // package.json `deploy` / `deploy:staging` scripts and the
-  // CLOUDFLARE_ENV env var).
+  // `assets.directory` is intentionally omitted at the top level: the
+  // @astrojs/cloudflare adapter writes a fully-baked, flattened wrangler
+  // config to `dist/server/wrangler.json` at build time. Deploys use that
+  // generated config (see package.json `deploy` / `deploy:staging` scripts
+  // and the CLOUDFLARE_ENV env var).
   "name": "dlptest-com-prod",
+  // Our own entry, which wraps the adapter's. See the note in that file.
+  "main": "./src/worker.ts",
   "compatibility_date": "2026-05-16",
   "compatibility_flags": ["nodejs_compat"],
   // Serve the site only on its own domains. The <name>.workers.dev address is

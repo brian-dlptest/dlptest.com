@@ -50,6 +50,7 @@ globalThis.testEnv = {
   },
 };
 const { POST, OPTIONS } = await import("../src/pages/api/mcp.ts");
+const { withMcpSlash } = await import("../src/lib/mcp/path.ts");
 
 let fail = 0;
 function check(name, ok, detail = "") {
@@ -188,6 +189,26 @@ check("older batches still work", oldBatch.status === 200 && oldBatch.json.lengt
 
 const allowed = (await OPTIONS()).headers.get("Access-Control-Allow-Headers") ?? "";
 check("browser clients may send the new headers", /Mcp-Method/.test(allowed) && /Mcp-Name/.test(allowed));
+
+// ── /api/mcp without the trailing slash: Claude sends this and won't follow a redirect ──
+const noSlash = withMcpSlash(
+  new Request("https://mcp.dlptest.com/api/mcp?a=1", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Mcp-Method": "ping" },
+    body: '{"id":1}',
+  }),
+);
+check(
+  "/api/mcp is served as /api/mcp/ with its method, headers, query and body",
+  noSlash.url === "https://mcp.dlptest.com/api/mcp/?a=1" &&
+    noSlash.method === "POST" &&
+    noSlash.headers.get("Mcp-Method") === "ping" &&
+    (await noSlash.text()) === '{"id":1}',
+);
+for (const path of ["/api/mcp/", "/api/mcpx", "/mcp", "/sample-data"]) {
+  const request = new Request(`https://dlptest.com${path}`);
+  check(`${path} is left alone`, withMcpSlash(request) === request);
+}
 
 if (fail) {
   console.error(`\n${fail} check(s) failed`);
