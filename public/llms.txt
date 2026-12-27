@@ -1,6 +1,6 @@
 # DLP Test
 
-> Free, vendor-neutral testing resources for Data Loss Prevention (DLP) software. Synthetic sample data, safe accept-and-discard test endpoints, and tooling for DLP rule authoring. Nothing submitted to the test endpoints is stored, logged, or forwarded; all sample data is fabricated and corresponds to no real person or account.
+> Free, vendor-neutral testing resources for Data Loss Prevention (DLP) software, online at dlptest.com since 2014. Synthetic sample data, safe accept-and-discard test endpoints, and tooling for DLP rule authoring. Nothing submitted to the test endpoints is stored, logged, or forwarded; all sample data is fabricated and corresponds to no real person or account.
 
 ## Test endpoints
 
