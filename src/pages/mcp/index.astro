@@ -96,6 +96,28 @@ curl -sS -X POST "https://mcp.dlptest.com/api/mcp/" \\
     }
   }'`;
 
+const modernCallExample = `# The same call in MCP 2026-07-28: no handshake, and the
+# method and tool name are also in the headers
+curl -sS -X POST "https://mcp.dlptest.com/api/mcp/" \\
+  -H "Content-Type: application/json" \\
+  -H "Accept: application/json, text/event-stream" \\
+  -H "MCP-Protocol-Version: 2026-07-28" \\
+  -H "Mcp-Method: tools/call" \\
+  -H "Mcp-Name: generate_pii_ssn_ccn" \\
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": {
+      "name": "generate_pii_ssn_ccn",
+      "arguments": { "count": 5, "format": "csv" },
+      "_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {}
+      }
+    }
+  }'`;
+
 const echoExample = `# echo_sensitive_data: PII travels in the *request* arguments
 curl -sS -X POST "https://mcp.dlptest.com/api/mcp/" \\
   -H "Content-Type: application/json" \\
@@ -306,6 +328,11 @@ const localConfig = `// Local instance (npm run dev → http://localhost:4321)
       <pre><code>{initExample}</code></pre>
       <pre><code>{listExample}</code></pre>
       <pre><code>{callExample}</code></pre>
+      <p>
+        MCP 2026-07-28 drops the handshake. The version goes in every request, and the method and
+        tool name go in the headers as well as the body.
+      </p>
+      <pre><code>{modernCallExample}</code></pre>
     </div>
   </details>
 
@@ -513,10 +540,11 @@ const localConfig = `// Local instance (npm run dev → http://localhost:4321)
         <li>An outbound connection to <code>mcp.dlptest.com</code> (or any <code>mcp.*</code> domain not in the approved list).</li>
         <li>A <code>tools/list</code> response, the fingerprint of an MCP handshake, from an unknown host.</li>
         <li>Any <code>Authorization</code> token leaving the network to an unapproved destination.</li>
+        <li>The <code>Mcp-Method</code> and <code>Mcp-Name</code> request headers. Clients on the 2026-07-28 version of MCP send them with every tool call, so your proxy can see which tool is being called without reading the body.</li>
       </ul>
       <p>
         The endpoint uses the <a href="https://modelcontextprotocol.io/specification/2025-06-18/basic/transports" target="_blank" rel="noopener noreferrer">Streamable HTTP</a> transport in stateless mode. Each request is its own <code>POST</code>. No session IDs are
-        issued and no <code>GET</code> stream is held open.
+        issued and no <code>GET</code> stream is held open. It supports MCP versions 2025-03-26, 2025-06-18, and <a href="https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http" target="_blank" rel="noopener noreferrer">2026-07-28</a>.
       </p>
     </div>
   </details>

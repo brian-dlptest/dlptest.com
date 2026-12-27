@@ -68,6 +68,7 @@ const siteJsonLd =
           name: "DLP Test",
           url: "https://dlptest.com/",
           logo: "https://dlptest.com/dlp-test-logo.png",
+          foundingDate: "2014",
         },
         {
           "@context": "https://schema.org",
@@ -134,11 +135,13 @@ const nav: Array<NavLink | { label: string; children: NavLink[] }> = [
     label: "Extra Tools",
     // Keep children in alphabetical order by label when adding tools.
     children: [
+      { href: "/ai-chat-test/", label: "AI Chat Test" },
       { href: "/generate/", label: "Data Generator" },
       { href: "/ftp-test/", label: "FTP & S3 Test" },
       { href: "/mcp/", label: "MCP Server" },
       { href: "/regex/", label: "Regex Test" },
       { href: "/endpoint-dlp-test-plan/", label: "Test Plan" },
+      { href: "/upload-test/", label: "Web Upload Test" },
     ],
   },
   // Classification Test (/inspect-data/) is hidden from nav until the real UI
@@ -172,6 +175,8 @@ const TOP_LEVEL_PATHS = new Set<string>([
   "/regex",
   "/mcp",
   "/endpoint-dlp-test-plan",
+  "/upload-test",
+  "/ai-chat-test",
 ]);
 
 function isActive(href: string) {
@@ -268,7 +273,7 @@ const headerNav: HeaderNavItem[] = nav.map((item) =>
     <footer class="site-footer">
       <div class="site-footer-inner">
         <div class="site-footer-start">
-          <div>&copy; {new Date().getFullYear()} DLP Test. Created by Brian Hileman.</div>
+          <div>&copy; 2014&ndash;{new Date().getFullYear()} DLP Test. Created by Brian Hileman.</div>
           <div class="site-footer-links">
           <a href="/privacy-policy/">Privacy</a>
           {" · "}

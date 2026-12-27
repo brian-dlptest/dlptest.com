@@ -15,7 +15,7 @@
 https://mcp.dlptest.com/api/mcp/
 ```
 
-Stateless Streamable HTTP transport (MCP spec 2025-06-18). No authentication required. Cross-origin requests allowed.
+Stateless Streamable HTTP transport (MCP spec 2025-03-26, 2025-06-18, and 2026-07-28). No authentication required. Cross-origin requests allowed.
 
 ## Available Tools
 

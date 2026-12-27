@@ -2,7 +2,7 @@
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import SponsorAdSlot from "@/components/SponsorAdSlot.astro";
 import { sampleData, sampleNameSsnDob, sampleNameCcnZip, sampleNameDobEmail, sampleNamePhoneSsn } from "@/data/sample-data";
-import { libraryCategories } from "@/data/library-files";
+import { libraryCategories, testFileCategories } from "@/data/library-files";
 export const prerender = true;
 
 const datasetCards = [
@@ -64,15 +64,25 @@ const secretCards = [
   },
 ];
 
+// Icon shapes for the test file cards, by category id.
+const testFileIcons: Record<string, string> = {
+  "everyday-files": '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/>',
+  "text-in-images": '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
+  archives: '<polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/>',
+  "password-protected": '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  "hidden-in-documents": '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>',
+  "disguised-files": '<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',
+};
+
 // Serialize for client-side JS
 const datasetsJson = Object.fromEntries(
   datasetCards.map((d) => [d.id, { label: d.label, columns: d.columns, rows: d.rows, subpage: d.subpage }])
 );
-const libraryJson = libraryCategories.map((c) => ({
+const libraryJson = [...testFileCategories, ...libraryCategories].map((c) => ({
   id: c.id,
   label: c.label,
   description: c.description,
-  files: c.files.map((f) => ({ displayName: f.displayName, url: f.url, filename: f.filename })),
+  files: c.files.map((f) => ({ displayName: f.displayName, url: f.url, filename: f.filename, note: f.note })),
 }));
 
 // Serialize as JSON data islands rather than via `define:vars`. A script tag with
@@ -85,7 +95,7 @@ const toJsonIsland = (obj: unknown) => JSON.stringify(obj).replace(/</g, "\\u003
 ---
 <BaseLayout
   title="Sample Data Library"
-  description="Fake PII and PCI test data for DLP testing, plus fake API keys. Download it as CSV, XLSX, PDF, or DOCX, or grab identity document images for OCR testing."
+  description="Fake PII and PCI data for DLP testing. Download it as CSV, Excel, Word, or PDF, or try the harder files: zips, hidden sheets, and images for OCR."
 >
   <h1>Sample Data Library</h1>
   <p>
@@ -119,6 +129,29 @@ const toJsonIsland = (obj: unknown) => JSON.stringify(obj).replace(/</g, "\\u003
           <span class="card-label">{card.label}</span>
           <span class="card-desc">{card.description}</span>
           <span class="card-count muted">{card.rows.length} rows</span>
+        </button>
+      ))}
+    </div>
+  </section>
+
+  <section class="lib-section">
+    <h2 class="section-heading">Test Files, Easy to Hard</h2>
+    <p class="muted small">Every file has the same 10 fake people in it, so your DLP should find 10 SSNs and 10 card numbers each time. Start with the everyday files. If it catches those, try the ones where the data is harder to find. It can't read the password-protected files without the password, so check if it blocks them, alerts, or lets them through.</p>
+    <div class="card-grid">
+      {testFileCategories.map((cat) => (
+        <button
+          class="lib-card"
+          type="button"
+          data-card-type="library"
+          data-library-id={cat.id}
+          aria-label={`Open file list for ${cat.label}`}
+        >
+          <span class="card-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" set:html={testFileIcons[cat.id]} />
+          </span>
+          <span class="card-label">{cat.label}</span>
+          <span class="card-desc">{cat.description}</span>
+          <span class="card-count muted">{cat.files.length} files</span>
         </button>
       ))}
     </div>
@@ -457,7 +490,8 @@ const toJsonIsland = (obj: unknown) => JSON.stringify(obj).replace(/</g, "\\u003
     flex-direction: column;
     gap: 0.4rem;
   }
-  .file-list li a {
+  /* The rows are built in JS, so they need :global() to pick up these styles. */
+  .file-list :global(a) {
     display: flex;
     align-items: center;
     gap: 0.6rem;
@@ -470,13 +504,19 @@ const toJsonIsland = (obj: unknown) => JSON.stringify(obj).replace(/</g, "\\u003
     font-size: 0.9rem;
     transition: background var(--transition-fast);
   }
-  .file-list li a:hover {
+  .file-list :global(a:hover) {
     background: var(--bg);
     border-color: var(--text-dim);
   }
-  .file-list .file-icon {
+  .file-list :global(.file-icon) {
     color: var(--text-dim);
     flex-shrink: 0;
+  }
+  .file-list :global(.file-note) {
+    display: block;
+    font-size: 0.8rem;
+    line-height: 1.35;
+    color: var(--text-dim);
   }
 </style>
 
@@ -536,7 +576,16 @@ const toJsonIsland = (obj: unknown) => JSON.stringify(obj).replace(/</g, "\\u003
         const a = document.createElement("a");
         a.href = file.url;
         a.download = file.filename;
-        a.innerHTML = `<svg class="file-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>${file.displayName}`;
+        a.innerHTML = `<svg class="file-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>`;
+        const text = document.createElement("span");
+        text.textContent = file.displayName;
+        if (file.note) {
+          const note = document.createElement("span");
+          note.className = "file-note";
+          note.textContent = file.note;
+          text.append(note);
+        }
+        a.append(text);
         li.appendChild(a);
         fileList.appendChild(li);
       });

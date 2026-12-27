@@ -183,7 +183,7 @@ const faqs = [
       <ul>
         <li>These tools change fast. New sites, upload methods, and browser extensions show up all the time, so re-test at least quarterly.</li>
         <li>A personal account and a corporate account on the same AI tool can get different policies, like <code>chat.openai.com</code> and <code>chatgpt.com/enterprise</code>. Test both.</li>
-        <li>Some tools redact the sensitive data and let the user continue with the redacted prompt. Test that the redaction does what you think it does.</li>
+        <li>Some tools redact the sensitive data and let the user continue with the redacted prompt. Test that the redaction does what you think it does. The <a href="/ai-chat-test/">AI Chat Test</a> shows you what your prompt looked like when it arrived.</li>
       </ul>`,
   },
   {
@@ -277,9 +277,9 @@ const faqJsonLd = JSON.stringify({
     <div class="hero-content">
       <h1>Does your DLP actually work?</h1>
       <p>
-        DLPTest.com is a free resource for testing data loss prevention (DLP)
-        software. There's sample data, HTTP and HTTPS POST pages to send it to,
-        and a public FTP server. If your DLP is installed and configured
+        DLPTest.com has been a free resource for testing data loss prevention
+        (DLP) software since 2014. There's sample data, HTTP and HTTPS POST
+        pages to send it to, and a public FTP server. If your DLP is installed and configured
         correctly, it should catch this data on the way out.
       </p>
       <p class="hero-actions">
@@ -311,7 +311,8 @@ const faqJsonLd = JSON.stringify({
         dates of birth with emails. The card numbers pass Luhn and the SSNs use
         valid formats, so they should trip a real policy. It's still test data,
         so it may not trigger depending on the checks your system is running.
-        Copy rows from the table or download a CSV, PDF, or Excel file.
+        Copy rows from the table or download a CSV, PDF, or Excel file. There
+        are also harder files to try, like zips, hidden sheets, and images.
       </p>
       <p class="feature-spotlight__cta">
         <a class="button" href="/sample-data/">Browse sample data →</a>
@@ -375,6 +376,16 @@ const faqJsonLd = JSON.stringify({
         <h3>HTTP(S) POST test</h3>
         <p>Send text and files over plain HTTP or HTTPS. Nothing gets stored. The server reads it and throws it away.</p>
         <p><a href="/http-post/">HTTP POST Test →</a>{" · "}<a href="/https-post/">HTTPS POST Test →</a></p>
+      </div>
+      <div class="card">
+        <h3>Web Upload Test</h3>
+        <p>Send the same data 11 different ways, including over a WebSocket, and see which ones your DLP catches.</p>
+        <p><a href="/upload-test/">Run the upload tests →</a></p>
+      </div>
+      <div class="card">
+        <h3>AI Chat Test</h3>
+        <p>Send a prompt to a fake AI chat and see if your DLP blocks it, redacts it, or lets it through.</p>
+        <p><a href="/ai-chat-test/">Try the AI chat →</a></p>
       </div>
       <div class="card">
         <h3>FTP Test</h3>

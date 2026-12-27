@@ -26,4 +26,4 @@ scripts/dlp-test-plan/*.xlsx
 # rejects them on shape), nested git repositories, raw MCP responses and the MCP response
 # cache. Build after a clone with: scripts/dlp-test-plan/test-data/tools/build.py local
 scripts/dlp-test-plan/test-data/generated/
-scripts/dlp-test-plan/test-data/tools/__pycache__/
+__pycache__/

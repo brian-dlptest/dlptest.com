@@ -5,7 +5,7 @@
 # in a single zone-scoped http_ratelimit ruleset:
 #
 #   /api/contact + /api/subscribe   — managed_challenge,  5 req / 60s, 10 min
-#   /api/http-post                  — block,            600 req / 60s,  1 min
+#   /api/http-post + /api/upload-test — block,          600 req / 60s,  1 min
 #
 # Why two rules:
 #   The Cloudflare Pro plan caps http_ratelimit rules at 2 per zone. We
@@ -14,8 +14,9 @@
 #        email via Microsoft Graph / O365; subscribe writes to the Railway
 #        list). Combined into one rule with a soft action so real users with
 #        typos pass through after a managed challenge.
-#     2. http-post — highest-volume DLP test endpoint; without a ceiling
-#        a malicious client can burn bandwidth / Worker invocations.
+#     2. http-post + upload-test — the DLP test endpoints; without a ceiling
+#        a malicious client can burn bandwidth / Worker invocations. One
+#        "Run all" on /upload-test/ is about 30 requests at most.
 #
 #   /api/generate-custom is intentionally NOT rate-limited here because
 #   the endpoint already enforces hard caps in code: max 500 rows × 20
@@ -101,15 +102,16 @@ resource "cloudflare_ruleset" "api_rate_limits" {
     }
   }
 
-  # Rule 2: high-volume DLP test endpoint.
+  # Rule 2: high-volume DLP test endpoints. /api/upload-test/chat/ is
+  # covered by the prefix match.
   # 600/60s = 10 req/s sustained, comfortable for typical DLP regression
   # suites. OPTIONS preflights are excluded so cross-origin clients can
   # keep firing preflights for legitimate POSTs without consuming the
   # budget. Quick cooldown so a single bad-actor burst doesn't punish a
   # shared NAT for long.
   rules {
-    description = "Throttle /api/http-post"
-    expression  = "(http.request.uri.path in {\"/api/http-post\" \"/api/http-post/\"} and http.request.method ne \"OPTIONS\")"
+    description = "Throttle /api/http-post + /api/upload-test"
+    expression  = "((http.request.uri.path in {\"/api/http-post\" \"/api/http-post/\"} or starts_with(http.request.uri.path, \"/api/upload-test\")) and http.request.method ne \"OPTIONS\")"
     action      = "block"
     ratelimit {
       characteristics     = ["ip.src", "cf.colo.id"]

@@ -1,17 +1,20 @@
 # DLP Test
 
-> Free, vendor-neutral testing resources for Data Loss Prevention (DLP) software. Synthetic sample data, safe accept-and-discard test endpoints, and tooling for DLP rule authoring. Nothing submitted to the test endpoints is stored, logged, or forwarded; all sample data is fabricated and corresponds to no real person or account.
+> Free, vendor-neutral testing resources for Data Loss Prevention (DLP) software, online at dlptest.com since 2014. Synthetic sample data, safe accept-and-discard test endpoints, and tooling for DLP rule authoring. Nothing submitted to the test endpoints is stored, logged, or forwarded; all sample data is fabricated and corresponds to no real person or account.
 
 ## Test endpoints
 
 - [HTTP POST Test](https://dlptest.com/http-post/): Submit text or files over plain, unencrypted HTTP to a safe endpoint that discards the body. For network DLP, taps, and passive monitors. API: POST to https://dlptest.com/api/http-post/
 - [HTTPS POST Test](https://dlptest.com/https-post/): The same accept-and-discard endpoint over TLS, for SSL-inspecting proxies, ICAP integrations, and SSE/SASE agents.
+- [Web Upload Test](https://dlptest.com/upload-test/): Sends the same fake data 11 ways (form, multipart, XHR, plain text, JSON, base64, PUT, split, gzip, WebSocket text and binary) and shows which got through, were blocked, or were changed. API: POST, PUT, or WebSocket to https://dlptest.com/api/upload-test/, which answers with the size and CRC-32 of what arrived.
+- [AI Chat Test](https://dlptest.com/ai-chat-test/): A chat page with no AI behind it. Sends a prompt as JSON with a streamed reply, or over a WebSocket, and shows if it arrived, was blocked, or was redacted on the way.
 - [FTP & S3 Test](https://dlptest.com/ftp-test/): Public FTP server (ftp.dlptest.com) with published credentials; uploads are deleted automatically after a short retention period.
 - [MCP Server](https://dlptest.com/mcp/): A public Model Context Protocol server (https://mcp.dlptest.com/api/mcp/) that returns synthetic PII/PCI/PHI, for testing whether DLP or CASB tooling can inspect agentic tool traffic.
 
 ## Test data
 
 - [Sample Data Library](https://dlptest.com/sample-data/): Curated fake PII/PCI datasets (names + SSNs, credit cards + ZIPs, DOBs + emails) that pass the structural checks DLP engines use (Luhn, SSN area-group-serial). Downloadable as CSV, XLSX, PDF, and DOCX.
+- [Test Files, Easy to Hard](https://dlptest.com/sample-data/): 34 ready-made files that each hold the same 10 fake SSNs and 10 card numbers. Plain CSV, Word, Excel, PowerPoint, and PDF; images and scans for OCR; zips and other archives; password-protected files; data hidden in comments, notes, attachments, and hidden sheets; and renamed or encoded files.
 - [Data Generator](https://dlptest.com/generate/): Build custom synthetic datasets from PII, PCI, HIPAA, international, and credential field types (fake AWS, GitHub, Slack, Stripe, Google, and OpenAI-style API keys in the real formats), with seedable reproducibility. https://dlptest.com/generate/?template=api-keys opens the API keys template. API: POST to https://dlptest.com/api/generate-custom/
 - [Endpoint DLP Test Plan](https://dlptest.com/endpoint-dlp-test-plan/): A free, vendor-neutral endpoint DLP test plan as a scored Excel workbook, with test cases across classification, policy, investigations, and usability, plus the test files each case uses.
 - [Regex Test](https://dlptest.com/regex/): A regex workbench for DLP rule authoring — ECMAScript, RE2, and PCRE engines, live match highlighting, and a searchable library of common DLP detection patterns.
