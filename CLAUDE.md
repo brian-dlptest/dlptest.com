@@ -121,13 +121,18 @@ Engine choice rationale: only PCRE needs WASM (browser-only, lazy); ECMAScript a
 
 ---
 
+### Ready-made test files on Sample Data
+Six cards on `/sample-data/` with 34 downloads: everyday files, text in images, archives, password-protected, hidden inside documents, and disguised. They're committed in `public/library/` and listed in `testFileCategories` (`src/data/library-files.ts`).
+
+- **Every file holds the same 10 people,** the first 10 rows of `sampleData`, so the right answer is always 10 SSNs and 10 cards. If those rows change, rebuild the files.
+- `scripts/sample-files/build.py` makes them and `verify.py` opens each one to check the data is where the page says and nowhere easier. Run both after any change; setup is in `build.py`'s docstring. Python isn't in CI, so `npm run library:test` (part of `npm run check`) only checks that the page and the folder match.
+- **Write Excel files with XlsxWriter.** openpyxl puts text inside each cell, where Excel uses `xl/sharedStrings.xml`, so a scanner could miss the file for the wrong reason.
+- The Endpoint DLP Test Plan has its own files in `scripts/dlp-test-plan/test-data/`. The two sets are separate.
+
+---
+
 ## Backlog
 
-### Downloadable test artifacts
-Let users download a file pre-loaded with PII/PCI data for endpoint DLP / USB / cloud-storage testing:
-- `.docx` — Word document with a table of SSN + CCN rows
-- `.pdf` — PDF with a paragraph of PII text
-- `.xlsx` — Excel spreadsheet with PII columns
-- `.png` — Image with SSNs/CCNs rendered as text (for OCR-based DLP testing)
-
-These can be statically generated at build time (scripts in `/scripts/`) or served as dynamic API routes that call the data generator and stream the file. Downloadable files should reuse the existing `generateDataset()` function from `src/lib/data-generator.ts`.
+Brian asked to hold these until he brings them up:
+- A test for sending data by email.
+- Setup guides for each DLP vendor.
