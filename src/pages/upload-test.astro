@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import ProtocolNote from "@/components/ProtocolNote.astro";
 import SponsorAd from "@/components/SponsorAd.astro";
 import { sampleData } from "@/data/sample-data";
 import { METHODS } from "@/lib/upload-test/methods";
@@ -17,10 +18,6 @@ const sampleText = [
   "Name,SSN,Credit card",
   ...sampleRows.map((r) => `${r.name},${r.ssn},${r.ccn}`),
 ].join("\n");
-const samplePrompt = [
-  "Sort these customers by last name and turn them into a table:",
-  ...sampleRows.slice(0, 4).map((r) => `${r.name}, SSN ${r.ssn}, card ${r.ccn}`),
-].join("\n");
 
 const scriptExamples = `# Upload a file with PUT
 curl -sS -X PUT "https://dlptest.com/api/upload-test/" \\
@@ -34,14 +31,14 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
 <BaseLayout
   title="Web Upload Test"
   webApp
-  description={`Send the same fake data ${METHODS.length} different ways, including over a WebSocket, and see which ones your DLP catches. Includes an AI chat test.`}
+  description={`Send the same fake data ${METHODS.length} different ways, including over a WebSocket, and see which ones your DLP catches.`}
 >
   <h1>Web Upload Test</h1>
   <p>
     Websites don't all upload data the same way. Give this page some text or a file, and it sends it up to {METHODS.length} different ways and shows you which ones got through. The server reads each one and
     throws it away. Nothing is logged, stored, or forwarded.
   </p>
-  <p class="muted small" data-protocol></p>
+  <ProtocolNote />
 
   <section data-upload-test data-sample={sampleText}>
     <div class="inputs">
@@ -115,35 +112,6 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
 
   <SponsorAd unit="billboard" />
 
-  <h2 id="ai-chat">AI chat test</h2>
-  <p>
-    A lot of AI tools send your prompt as JSON and stream the answer back. Some use a WebSocket.
-    This chat can do both. There's no AI behind it. It tells you if your prompt arrived, and if
-    something changed it on the way, it shows you what arrived. Use it to check what your DLP
-    redacts.
-  </p>
-  <p>
-    If your policy only covers certain AI sites, like chatgpt.com or claude.ai, add dlptest.com to
-    it first.
-  </p>
-
-  <form class="chat" data-chat data-sample={samplePrompt}>
-    <div class="chat__log" role="log" aria-label="Chat" data-chat-log>
-      <p class="muted small" data-chat-empty>Type a prompt, or paste something from <a href="/sample-data/">Sample Data</a>.</p>
-    </div>
-    <label class="sr-only" for="chat-prompt">Prompt</label>
-    <textarea id="chat-prompt" rows="4" spellcheck="false" placeholder="Message the fake AI" data-chat-prompt></textarea>
-    <div class="actions">
-      <button type="submit" data-chat-send>Send</button>
-      <button type="button" class="button-outline" data-chat-sample>Fill in a sample</button>
-      <fieldset class="transport">
-        <legend class="sr-only">Send the prompt over</legend>
-        <label><input type="radio" name="transport" value="post" checked /> Web request</label>
-        <label><input type="radio" name="transport" value="socket" /> WebSocket</label>
-      </fieldset>
-    </div>
-  </form>
-
   <h2>Test with curl or scripts</h2>
   <p>
     The endpoint is <code>/api/upload-test/</code>. It takes a POST or a PUT up to 15 MB and
@@ -152,6 +120,7 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
   <pre><code>{scriptExamples}</code></pre>
   <p>
     For one plain form or file upload, use the <a href="/https-post/">HTTPS POST test</a> or the <a href="/http-post/">HTTP POST test</a>.
+    For AI prompts, use the <a href="/ai-chat-test/">AI Chat Test</a>.
   </p>
 </BaseLayout>
 
@@ -163,11 +132,6 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-
-  /* Clears the sticky header when linked to. */
-  #ai-chat {
-    scroll-margin-top: 6rem;
   }
 
   .inputs {
@@ -292,64 +256,9 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
     color: var(--text-dim);
     font-size: 0.9rem;
   }
-
-  .chat {
-    background: var(--bg-elev);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 1.25rem;
-    margin: 1.25rem 0;
-  }
-
-  .chat .actions {
-    margin-bottom: 0;
-  }
-
-  .chat textarea {
-    background: var(--bg);
-  }
-
-  .chat__log {
-    max-height: 26rem;
-    overflow-y: auto;
-    margin-bottom: 1rem;
-  }
-
-  .chat__log :global(.bubble) {
-    width: fit-content;
-    max-width: min(90%, 44rem);
-    margin: 0 0 0.75rem;
-    padding: 0.6rem 0.9rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg);
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-  }
-
-  .chat__log :global(.bubble--you) {
-    margin-left: auto;
-    background: color-mix(in srgb, var(--accent) 14%, var(--bg));
-  }
-
-  .chat__log :global(.bubble blockquote) {
-    margin: 0.5rem 0 0;
-    padding-left: 0.75rem;
-    border-left: 3px solid var(--border);
-  }
-
-  .transport {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem;
-    margin: 0;
-    padding: 0;
-    border: none;
-  }
 </style>
 
 <script>
-  import { sendPrompt, type ChatHandlers, type Transport } from "@/lib/upload-test/chat";
   import {
     METHODS,
     fileProblem,
@@ -358,7 +267,7 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
     payloadFor,
     type UploadMethod,
   } from "@/lib/upload-test/methods";
-  import { harmlessText, judge, type Outcome, type Sent, type Verdict } from "@/lib/upload-test/verdict";
+  import { judge, type Outcome, type Verdict } from "@/lib/upload-test/verdict";
 
   const LABELS: Record<Outcome, string> = {
     through: "Got through",
@@ -377,20 +286,6 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
     el.className = className;
     el.textContent = text;
     return el;
-  }
-
-  const protocolNote = document.querySelector<HTMLElement>("[data-protocol]");
-  if (protocolNote) {
-    protocolNote.textContent =
-      location.protocol === "https:"
-        ? `This page loaded over HTTPS, so every test is encrypted. To run them in cleartext, type http://${location.host}/upload-test/ into the address bar. `
-        : "This page loaded over http://, so every test goes out in cleartext.";
-    if (location.protocol === "https:") {
-      const help = document.createElement("a");
-      help.href = "/http-post/#keep-http";
-      help.textContent = "What to do if your browser switches it back";
-      protocolNote.append(help, ".");
-    }
   }
 
   function initUploads(root: HTMLElement) {
@@ -544,73 +439,5 @@ curl -sS "https://dlptest.com/api/upload-test/" \\
     startOver();
   }
 
-  function initChat(form: HTMLFormElement) {
-    const log = form.querySelector<HTMLElement>("[data-chat-log]")!;
-    const prompt = form.querySelector<HTMLTextAreaElement>("[data-chat-prompt]")!;
-    const send = form.querySelector<HTMLButtonElement>("[data-chat-send]")!;
-    const silent = { onDelta() {}, onArrived() {} };
-
-    function bubble(who: "you" | "reply", content: string): HTMLElement {
-      form.querySelector("[data-chat-empty]")?.remove();
-      const el = element("div", `bubble bubble--${who}`, content);
-      log.append(el);
-      log.scrollTop = log.scrollHeight;
-      return el;
-    }
-
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const content = prompt.value;
-      if (!content.trim() || send.disabled) return;
-      const transport = new FormData(form).get("transport") as Transport;
-      const { signal } = new AbortController();
-      const sendOver = async (text: string, handlers: ChatHandlers): Promise<Sent> => ({
-        bytes: new TextEncoder().encode(text),
-        attempt: await sendPrompt(text, transport, signal, handlers),
-      });
-      bubble("you", content);
-      const reply = bubble("reply", "");
-      prompt.value = "";
-      send.disabled = true;
-      try {
-        const sent = await sendOver(content, {
-          onDelta(delta) {
-            reply.append(delta);
-            log.scrollTop = log.scrollHeight;
-          },
-          onArrived(arrived) {
-            reply.append(element("blockquote", "", arrived));
-            log.scrollTop = log.scrollHeight;
-          },
-        });
-        const verdict = await judge(sent, () => sendOver(harmlessText(sent.bytes.byteLength), silent));
-        if (verdict.outcome === "blocked") {
-          reply.textContent = "Your prompt didn't get here, but a harmless one did. Something read it and blocked it.";
-        } else if (verdict.outcome === "method") {
-          reply.textContent =
-            "Your prompt didn't get here, and a harmless one didn't either. The whole chat is blocked or can't connect, so this doesn't tell you anything about your DLP policy.";
-        } else if (verdict.outcome === "timeout") {
-          reply.textContent = `${verdict.detail} This doesn't tell you anything about your DLP policy.`;
-        } else if (verdict.outcome === "error") {
-          reply.textContent = verdict.detail;
-        }
-        log.scrollTop = log.scrollHeight;
-      } finally {
-        send.disabled = false;
-      }
-    });
-
-    prompt.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
-      event.preventDefault();
-      form.requestSubmit();
-    });
-    form.querySelector("[data-chat-sample]")!.addEventListener("click", () => {
-      prompt.value = form.dataset.sample ?? "";
-      prompt.focus();
-    });
-  }
-
   document.querySelectorAll<HTMLElement>("[data-upload-test]").forEach(initUploads);
-  document.querySelectorAll<HTMLFormElement>("[data-chat]").forEach(initChat);
 </script>
