@@ -17,7 +17,7 @@ import {
 
 export const prerender = false;
 
-// The other end of the AI chat test on /upload-test/. Takes a prompt the way
+// The other end of /ai-chat-test/. Takes a prompt the way
 // chat tools do (a JSON POST answered with a text/event-stream, or a WebSocket)
 // and streams back a canned reply about what arrived. No model is involved and
 // the prompt goes nowhere else.
@@ -57,5 +57,5 @@ export const GET: APIRoute = ({ request }) =>
     : json({
         ok: true,
         endpoint: "/api/upload-test/chat/",
-        hint: "The AI chat test on /upload-test/ posts here. There's no AI behind it.",
+        hint: "The AI Chat Test on /ai-chat-test/ posts here. There's no AI behind it.",
       });

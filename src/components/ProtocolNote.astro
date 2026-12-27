@@ -1,0 +1,21 @@
+---
+// Says if the page loaded over HTTPS or in cleartext, for the tests that work
+// both ways. Filled in by the browser, because the same page is served on both.
+---
+<p class="muted small" data-protocol></p>
+
+<script>
+  const note = document.querySelector<HTMLElement>("[data-protocol]");
+  if (note && location.protocol === "https:") {
+    const help = document.createElement("a");
+    help.href = "/http-post/#keep-http";
+    help.textContent = "What to do if your browser switches it back";
+    note.append(
+      `This page loaded over HTTPS, so everything it sends is encrypted. To test in cleartext, type http://${location.host}${location.pathname} into the address bar. `,
+      help,
+      ".",
+    );
+  } else if (note) {
+    note.textContent = "This page loaded over http://, so everything it sends goes out in cleartext.";
+  }
+</script>

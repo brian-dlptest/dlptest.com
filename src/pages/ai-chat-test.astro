@@ -1,0 +1,205 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import ProtocolNote from "@/components/ProtocolNote.astro";
+import SponsorAd from "@/components/SponsorAd.astro";
+import { sampleData } from "@/data/sample-data";
+export const prerender = true;
+
+const samplePrompt = [
+  "Sort these customers by last name and turn them into a table:",
+  ...sampleData.slice(0, 4).map((r) => `${r.name}, SSN ${r.ssn}, card ${r.ccn}`),
+].join("\n");
+---
+<BaseLayout
+  title="AI Chat Test"
+  webApp
+  description="Send a prompt to a fake AI chat and see if your DLP blocks it, redacts it, or lets it through. Works over a web request or a WebSocket."
+>
+  <h1>AI Chat Test</h1>
+  <p>
+    A lot of AI tools send your prompt as JSON and stream the answer back. Some use a WebSocket.
+    This chat can do both. There's no AI behind it. It tells you if your prompt arrived, and if
+    something changed it on the way, it shows you what arrived. Use it to check what your DLP
+    redacts. Nothing is logged, stored, or forwarded.
+  </p>
+  <p>
+    If your policy only covers certain AI sites, like chatgpt.com or claude.ai, add dlptest.com to
+    it first.
+  </p>
+  <ProtocolNote />
+
+  <form class="chat" data-chat data-sample={samplePrompt}>
+    <div class="chat__log" role="log" aria-label="Chat" data-chat-log>
+      <p class="muted small" data-chat-empty>Type a prompt, or paste something from <a href="/sample-data/">Sample Data</a>.</p>
+    </div>
+    <textarea aria-label="Prompt" rows="4" spellcheck="false" placeholder="Message the fake AI" data-chat-prompt></textarea>
+    <div class="actions">
+      <button type="submit" data-chat-send>Send</button>
+      <button type="button" class="button-outline" data-chat-sample>Fill in a sample</button>
+      <fieldset class="transport" aria-label="Send the prompt over">
+        <label><input type="radio" name="transport" value="post" checked /> Web request</label>
+        <label><input type="radio" name="transport" value="socket" /> WebSocket</label>
+      </fieldset>
+    </div>
+  </form>
+
+  <h2>What the answers mean</h2>
+  <ul>
+    <li><strong>It arrived exactly as you sent it:</strong> nothing stopped or changed your prompt. If your DLP only monitors, check its console for an incident.</li>
+    <li><strong>It changed on the way here:</strong> something took out or replaced part of it. The chat shows you what arrived, so you can check the redaction.</li>
+    <li><strong>It didn't get here, but a harmless one did:</strong> something read your prompt and blocked it.</li>
+    <li><strong>It didn't get here, and a harmless one didn't either:</strong> the whole chat is blocked or can't connect, so this doesn't tell you anything about your DLP policy.</li>
+  </ul>
+
+  <SponsorAd unit="billboard" />
+
+  <p>
+    To test files and other kinds of uploads, use the <a href="/upload-test/">Web Upload Test</a>.
+  </p>
+</BaseLayout>
+
+<style>
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1rem;
+  }
+
+  button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .chat {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    margin: 1.25rem 0;
+  }
+
+  .chat textarea {
+    background: var(--bg);
+  }
+
+  .chat__log {
+    max-height: 26rem;
+    overflow-y: auto;
+    margin-bottom: 1rem;
+  }
+
+  .chat__log :global(.bubble) {
+    width: fit-content;
+    max-width: min(90%, 44rem);
+    margin: 0 0 0.75rem;
+    padding: 0.6rem 0.9rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .chat__log :global(.bubble--you) {
+    margin-left: auto;
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  }
+
+  .chat__log :global(.bubble blockquote) {
+    margin: 0.5rem 0 0;
+    padding-left: 0.75rem;
+    border-left: 3px solid var(--border);
+  }
+
+  .transport {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+</style>
+
+<script>
+  import { sendPrompt, type ChatHandlers, type Transport } from "@/lib/upload-test/chat";
+  import { harmlessText, judge, type Sent } from "@/lib/upload-test/verdict";
+
+  function element(tag: string, className: string, text: string): HTMLElement {
+    const el = document.createElement(tag);
+    el.className = className;
+    el.textContent = text;
+    return el;
+  }
+
+  function initChat(form: HTMLFormElement) {
+    const log = form.querySelector<HTMLElement>("[data-chat-log]")!;
+    const prompt = form.querySelector<HTMLTextAreaElement>("[data-chat-prompt]")!;
+    const send = form.querySelector<HTMLButtonElement>("[data-chat-send]")!;
+    const silent = { onDelta() {}, onArrived() {} };
+
+    function bubble(who: "you" | "reply", content: string): HTMLElement {
+      form.querySelector("[data-chat-empty]")?.remove();
+      const el = element("div", `bubble bubble--${who}`, content);
+      log.append(el);
+      log.scrollTop = log.scrollHeight;
+      return el;
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const content = prompt.value;
+      if (!content.trim() || send.disabled) return;
+      const transport = new FormData(form).get("transport") as Transport;
+      const { signal } = new AbortController();
+      const sendOver = async (text: string, handlers: ChatHandlers): Promise<Sent> => ({
+        bytes: new TextEncoder().encode(text),
+        attempt: await sendPrompt(text, transport, signal, handlers),
+      });
+      bubble("you", content);
+      const reply = bubble("reply", "");
+      prompt.value = "";
+      send.disabled = true;
+      try {
+        const sent = await sendOver(content, {
+          onDelta(delta) {
+            reply.append(delta);
+            log.scrollTop = log.scrollHeight;
+          },
+          onArrived(arrived) {
+            reply.append(element("blockquote", "", arrived));
+            log.scrollTop = log.scrollHeight;
+          },
+        });
+        const verdict = await judge(sent, () => sendOver(harmlessText(sent.bytes.byteLength), silent));
+        if (verdict.outcome === "blocked") {
+          reply.textContent = "Your prompt didn't get here, but a harmless one did. Something read it and blocked it.";
+        } else if (verdict.outcome === "method") {
+          reply.textContent =
+            "Your prompt didn't get here, and a harmless one didn't either. The whole chat is blocked or can't connect, so this doesn't tell you anything about your DLP policy.";
+        } else if (verdict.outcome === "timeout") {
+          reply.textContent = `${verdict.detail} This doesn't tell you anything about your DLP policy.`;
+        } else if (verdict.outcome === "error") {
+          reply.textContent = verdict.detail;
+        }
+        log.scrollTop = log.scrollHeight;
+      } finally {
+        send.disabled = false;
+      }
+    });
+
+    prompt.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+      event.preventDefault();
+      form.requestSubmit();
+    });
+    form.querySelector("[data-chat-sample]")!.addEventListener("click", () => {
+      prompt.value = form.dataset.sample ?? "";
+      prompt.focus();
+    });
+  }
+
+  document.querySelectorAll<HTMLFormElement>("[data-chat]").forEach(initChat);
+</script>

@@ -107,8 +107,8 @@ Engine choice rationale: only PCRE needs WASM (browser-only, lazy); ECMAScript a
 
 ---
 
-### Web Upload Test page
-`/upload-test/` sends the same fake data 11 ways (form, multipart, XHR, plain text, JSON, base64, PUT, split, gzip, WebSocket text and binary) and shows which got through, plus an AI chat test with no AI behind it. Code is in `src/lib/upload-test/`; endpoints are `/api/upload-test/` and `/api/upload-test/chat/`.
+### Web Upload Test and AI Chat Test pages
+`/upload-test/` sends the same fake data 11 ways (form, multipart, XHR, plain text, JSON, base64, PUT, split, gzip, WebSocket text and binary) and shows which got through. `/ai-chat-test/` sends a prompt the way AI tools do, with no AI behind it. They share the code in `src/lib/upload-test/`; endpoints are `/api/upload-test/` and `/api/upload-test/chat/`.
 
 - **A run sends the text or the file, never both.** The page used to send a picked file in 7 tests and the text box in the other 4, and nobody could tell which result was which. Text runs all 11 (the file tests send it as a .csv file). A file runs only the 7 file tests.
 - **The server answers with size and CRC-32 only, never the content.** Otherwise a DLP that reads responses could fire on the answer and make an upload that got through look blocked. The one exception: the chat sends a prompt back when its checksum shows it changed, so people can see what was redacted. CRC-32 because `crypto.subtle` doesn't exist over `http://`.
