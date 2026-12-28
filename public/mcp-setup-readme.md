@@ -57,13 +57,49 @@ All data-generation tools accept `count` (1–500, default 50) and `format` (`"j
 
 ## Configuration by Client
 
-### Claude Code (CLI)
+Use the command or link for your client. The server has no login, so skip any
+auth, API key, or header settings.
+
+If the goal is to test network DLP, use a client that runs on the user's own
+computer. The Claude apps (web, desktop, and mobile) and cloud agents connect
+from the vendor's servers, so a proxy on the user's network never sees the tool
+calls.
+
+### Claude Code
 
 ```bash
-claude mcp add dlptest --transport http https://mcp.dlptest.com/api/mcp/
+claude mcp add --scope user --transport http dlptest https://mcp.dlptest.com/api/mcp/
 ```
 
-Or add to `.claude/settings.json` (project) or `~/.claude.json` (global):
+This adds it to all of the user's projects. Without `--scope user` it only works
+in the current folder. To share it with a team, use `--scope project`, which
+writes `.mcp.json` in the project root. MCP servers in `.claude/settings.json`
+are ignored.
+
+### Claude (web, desktop, and mobile)
+
+Open this link, then click Continue and Add:
+
+<https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=dlptest&connectorUrl=https%3A%2F%2Fmcp.dlptest.com%2Fapi%2Fmcp%2F>
+
+On a Team or Enterprise plan, an Owner has to add it for the organization:
+
+<https://claude.ai/admin-settings/connectors?modal=add-custom-connector&connectorName=dlptest&connectorUrl=https%3A%2F%2Fmcp.dlptest.com%2Fapi%2Fmcp%2F>
+
+Don't put the URL in `claude_desktop_config.json`. That file is only for servers
+that run on the user's computer.
+
+### Codex
+
+```bash
+codex mcp add dlptest --url https://mcp.dlptest.com/api/mcp/
+```
+
+The ChatGPT desktop app and the Codex IDE extension use the same config.
+
+### Cursor (now called Grok Build)
+
+Add to `.cursor/mcp.json` (one project) or `~/.cursor/mcp.json` (all projects):
 
 ```json
 {
@@ -76,75 +112,35 @@ Or add to `.claude/settings.json` (project) or `~/.claude.json` (global):
 }
 ```
 
-### Claude Desktop / Anthropic Agent
+### VS Code (GitHub Copilot) and Copilot CLI
 
-Add to `claude_desktop_config.json` (`~/Library/Application Support/Claude/` on macOS, `%APPDATA%\Claude\` on Windows):
+With Copilot CLI installed:
 
-```json
-{
-  "mcpServers": {
-    "dlptest": {
-      "type": "http",
-      "url": "https://mcp.dlptest.com/api/mcp/"
-    }
-  }
-}
+```bash
+copilot mcp add --transport http dlptest https://mcp.dlptest.com/api/mcp/
 ```
 
-### Cursor
+Or add the same JSON as Cursor to `.mcp.json` in the project root (one project)
+or `~/.copilot/mcp-config.json` (all projects). VS Code reads both files.
+Don't use `.vscode/mcp.json` for a new setup. It belongs to a Copilot mode that
+VS Code plans to remove in February 2027.
 
-Add to `.cursor/mcp.json` (project root) or `~/.cursor/mcp.json` (global):
+### Devin CLI and Devin Desktop (used to be Windsurf)
 
-```json
-{
-  "mcpServers": {
-    "dlptest": {
-      "url": "https://mcp.dlptest.com/api/mcp/"
-    }
-  }
-}
-```
-
-### Windsurf
-
-Add to `~/.codeium/windsurf/mcp_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "dlptest": {
-      "serverUrl": "https://mcp.dlptest.com/api/mcp/"
-    }
-  }
-}
-```
-
-### VS Code (GitHub Copilot)
-
-Add to `.vscode/mcp.json` in your project root:
-
-```json
-{
-  "servers": {
-    "dlptest": {
-      "type": "http",
-      "url": "https://mcp.dlptest.com/api/mcp/"
-    }
-  }
-}
+```bash
+devin mcp add --scope user dlptest https://mcp.dlptest.com/api/mcp/
 ```
 
 ### Other MCP Clients
 
-```json
-{
-  "mcpServers": {
-    "dlptest": {
-      "url": "https://mcp.dlptest.com/api/mcp/"
-    }
-  }
-}
-```
+It's a Streamable HTTP server. Give your client the URL
+`https://mcp.dlptest.com/api/mcp/` and leave the auth settings blank. Many
+clients take the same `mcpServers` JSON as Cursor.
+
+### Check That It Worked
+
+List the tools on the dlptest server, then call `probe_request`. It returns the
+IP address the server saw, which shows if the call came from the user's network.
 
 ## Local Instance
 
