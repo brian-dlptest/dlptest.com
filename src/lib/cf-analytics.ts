@@ -99,7 +99,7 @@ export async function fetchTrafficSummary(windowHours = 24, host: string): Promi
   if (!zone || !token) {
     throw new AnalyticsConfigError(
       "CF_ZONE_ID and/or CF_ANALYTICS_TOKEN are not set. " +
-        "Add CF_ZONE_ID to wrangler.jsonc vars and run `wrangler secret put CF_ANALYTICS_TOKEN`.",
+        "Add CF_ZONE_ID to cloudflare.config.ts and run `wrangler secret put CF_ANALYTICS_TOKEN --name <worker>`.",
     );
   }
 

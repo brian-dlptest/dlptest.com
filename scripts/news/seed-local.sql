@@ -1,5 +1,5 @@
 -- Local-only sample data for previewing /admin/news. NOT applied in prod.
--- Apply with: wrangler d1 execute dlptest-news --local --file=scripts/news/seed-local.sql
+-- Apply with: npx cf d1 raw da42b130-710b-4023-99b9-b01070a3a675 --local --sql="$(cat scripts/news/seed-local.sql)"
 INSERT INTO news_candidates
   (slug, title, pub_date, categories, excerpt, source_url, body, why, status, discovered_at)
 VALUES

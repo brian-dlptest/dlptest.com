@@ -93,7 +93,7 @@ function setSecurityHeaders(response: Response): Response {
   return response;
 }
 
-/** Treat hostname or wrangler env as non-indexable (staging / preview hosts). */
+/** Treat hostname or ENVIRONMENT as non-indexable (staging / preview hosts). */
 function shouldBlockIndexing(environment: string | undefined, hostname: string): boolean {
   if (environment === "staging") return true;
   if (hostname.startsWith("staging.")) return true;

@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   # ---------------------------------------------------------------------
-  # PR validation — typecheck + build only, no deploy
+  # PR validation — typecheck, build and deploy dry run, no deploy
   # ---------------------------------------------------------------------
   validate:
     name: Typecheck & build (PR)
@@ -50,8 +50,12 @@ jobs:
         run: npx --yes audit-ci@^7 --config ./audit-ci.jsonc
       - name: Typecheck
         run: npm run check
-      - name: Build (production target)
-        run: npm run build
+      # Build each site and dry-run its deploy, so a PR that breaks either one, or
+      # builds the wrong site for its mode, fails here.
+      - name: Build and check deploy (staging)
+        run: npm run build:staging && npx cf deploy --prebuilt --mode staging --dry-run
+      - name: Build and check deploy (production)
+        run: npm run build && npx cf deploy --prebuilt --mode production --dry-run
 
   # ---------------------------------------------------------------------
   # Staging deploy — runs on push to `staging`
@@ -81,7 +85,8 @@ jobs:
       - name: Build (staging)
         run: npm run build:staging
       - name: Deploy
-        run: npx wrangler deploy --config dist/server/wrangler.json
+        # --mode has to match the build, so this stops if the build was for production.
+        run: npx cf deploy --prebuilt --mode staging
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -114,7 +119,8 @@ jobs:
       - name: Build (production)
         run: npm run build
       - name: Deploy
-        run: npx wrangler deploy --config dist/server/wrangler.json
+        # --mode has to match the build, so this stops if the build was for staging.
+        run: npx cf deploy --prebuilt --mode production
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
