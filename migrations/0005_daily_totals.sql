@@ -1,7 +1,7 @@
 -- Database: dlptest-analytics (binding ANALYTICS_DB). Not the news or sponsor DB.
 --
 --   npx wrangler d1 execute dlptest-analytics --remote --file=migrations/0005_daily_totals.sql
---   npx wrangler d1 execute dlptest-analytics --local  --file=migrations/0005_daily_totals.sql
+--   npx cf d1 raw ef94b38a-1db5-4e09-a81d-6d0a5a3f57e4 --local --sql="$(cat migrations/0005_daily_totals.sql)"
 --
 -- Saved totals for each finished UTC day, so /admin/traffic doesn't re-add every
 -- page view and MCP call each time it's opened. Filled by src/lib/daily-totals.ts

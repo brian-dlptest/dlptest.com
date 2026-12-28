@@ -1,7 +1,7 @@
 -- Database: dlptest-sponsor (binding SPONSOR_DB). This is NOT the news DB.
 --
 --   npx wrangler d1 execute dlptest-sponsor --remote --file=migrations/0002_sponsor_events.sql
---   npx wrangler d1 execute dlptest-sponsor --local  --file=migrations/0002_sponsor_events.sql
+--   npx cf d1 raw 1ae4de9b-6f3d-4180-b9f4-4e32de67055a --local --sql="$(cat migrations/0002_sponsor_events.sql)"
 --
 -- One row per viewable impression or click on a sponsored ad unit, written by
 -- POST /api/sponsor-event/. Cookieless: nothing is stored in the visitor's

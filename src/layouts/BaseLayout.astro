@@ -47,7 +47,7 @@ const fullTitle =
     ? title
     : `${title} — DLP Test`;
 
-// `env.ENVIRONMENT` is set per-Worker via wrangler.jsonc (`production` vs
+// `env.ENVIRONMENT` is set per-Worker in cloudflare.config.ts (`production` vs
 // `staging`). Pages prerendered at build time bake in this value, so a
 // staging build correctly shows the banner and emits noindex tags.
 const isStaging = env.ENVIRONMENT === "staging";
