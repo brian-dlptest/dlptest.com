@@ -7,8 +7,9 @@ import { getCandidate, markReviewed } from "@/lib/news-candidates";
 export const prerender = false;
 
 // Reject (Delete) a queued candidate: flip the row to `rejected` so it stays
-// recorded and discovery never resurfaces it. Access-gated like publish — though
-// it doesn't touch the live site, it acts on the queue.
+// recorded and discovery never resurfaces it. /admin/news/restore/ undoes it.
+// Access-gated like publish — though it doesn't touch the live site, it acts on
+// the queue.
 export const POST: APIRoute = async ({ request }) => {
   if (isCrossSite(request)) {
     return redirectOrJson(request, "/admin/news/?error=cross_site", 403, "cross_site");

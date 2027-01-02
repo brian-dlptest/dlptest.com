@@ -143,6 +143,27 @@ export async function listByStatus(status: CandidateStatus): Promise<CandidateRo
   return (results ?? []).map(mapRow);
 }
 
+/** How long a deleted candidate stays restorable on the review page. */
+export const RESTORE_DAYS = 30;
+
+/**
+ * Candidates deleted in the last RESTORE_DAYS, most recently deleted first.
+ * Older ones drop off this list but keep their row, because discovery skips
+ * every slug in the table and would otherwise queue the story again.
+ */
+export async function listRecentlyDeleted(): Promise<CandidateRow[]> {
+  const since = new Date(Date.now() - RESTORE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const { results } = await db()
+    .prepare(
+      `SELECT * FROM news_candidates
+        WHERE status = 'rejected' AND reviewed_at >= ?
+        ORDER BY reviewed_at DESC, id DESC`,
+    )
+    .bind(since)
+    .all<RawRow>();
+  return (results ?? []).map(mapRow);
+}
+
 /** A single candidate by id, or null. */
 export async function getCandidate(id: number): Promise<CandidateRow | null> {
   const row = await db()
@@ -203,8 +224,9 @@ export async function applyEdits(
 }
 
 /**
- * Move a candidate to a terminal status. Only transitions FROM `pending` so a
+ * Move a candidate out of the queue. Only transitions FROM `pending` so a
  * double-click or replayed request can't re-review an already-decided row.
+ * `published` is final; `rejected` can be undone with restoreCandidate.
  * Returns true when the row was actually updated.
  */
 export async function markReviewed(id: number, status: "published" | "rejected"): Promise<boolean> {
@@ -216,6 +238,23 @@ export async function markReviewed(id: number, status: "published" | "rejected")
         WHERE id = ? AND status = 'pending'`,
     )
     .bind(status, now, id)
+    .run();
+  return (result.meta?.changes ?? 0) > 0;
+}
+
+/**
+ * Put a deleted candidate back in the queue. Only transitions FROM `rejected`,
+ * so a published story can't be queued again. Returns true when the row was
+ * actually updated.
+ */
+export async function restoreCandidate(id: number): Promise<boolean> {
+  const result = await db()
+    .prepare(
+      `UPDATE news_candidates
+          SET status = 'pending', reviewed_at = NULL
+        WHERE id = ? AND status = 'rejected'`,
+    )
+    .bind(id)
     .run();
   return (result.meta?.changes ?? 0) > 0;
 }

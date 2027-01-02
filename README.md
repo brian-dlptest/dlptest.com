@@ -75,8 +75,9 @@ It executes [`scripts/news/discover.mjs`](scripts/news/discover.mjs):
 **Nothing is published automatically.** Review at **`/admin/news`** (behind Cloudflare
 Access): the title, excerpt and Markdown body are editable. *Save* stores your edits in
 the queue; *Publish* commits what's in the boxes to both `main` and `staging`; *Delete*
-marks it `rejected`. Published and rejected slugs are both retained so discovery never
-resurfaces the same story.
+marks it `rejected`, and you can restore it from *Recently deleted* on the same page for
+30 days. Published and rejected rows are both kept for good so discovery never resurfaces
+the same story.
 
 Required repo **secrets**:
 
