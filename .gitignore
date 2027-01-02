@@ -4,6 +4,7 @@ backup/
 .DS_Store
 node_modules/
 .wrangler/
+.cloudflare/
 .dev.vars
 .env
 .env.*

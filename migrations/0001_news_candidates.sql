@@ -8,7 +8,7 @@
 -- the same story.
 --
 -- Apply:  wrangler d1 execute dlptest-news --file=migrations/0001_news_candidates.sql --remote
---         (and again with --env staging if you bind a separate staging DB)
+--         (staging uses the same database)
 
 CREATE TABLE IF NOT EXISTS news_candidates (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,

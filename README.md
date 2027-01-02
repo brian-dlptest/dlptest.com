@@ -22,7 +22,7 @@ src/
   styles/              Global CSS
 public/                Static files served as-is at the site root
 astro.config.mjs       Astro + Cloudflare adapter config
-wrangler.jsonc         Cloudflare Workers config (prod + staging envs)
+cloudflare.config.ts   Cloudflare Workers config (prod + staging)
 ```
 
 Every POST endpoint reads the request body to simulate processing and
@@ -75,8 +75,9 @@ It executes [`scripts/news/discover.mjs`](scripts/news/discover.mjs):
 **Nothing is published automatically.** Review at **`/admin/news`** (behind Cloudflare
 Access): the title, excerpt and Markdown body are editable. *Save* stores your edits in
 the queue; *Publish* commits what's in the boxes to both `main` and `staging`; *Delete*
-marks it `rejected`. Published and rejected slugs are both retained so discovery never
-resurfaces the same story.
+marks it `rejected`, and you can restore it from *Recently deleted* on the same page for
+30 days. Published and rejected rows are both kept for good so discovery never resurfaces
+the same story.
 
 Required repo **secrets**:
 
@@ -123,11 +124,11 @@ Cloudflare account or token to work on pages, components, or styles.
 ### Manual deploys (rarely needed — CI handles it)
 
 ```bash
-npm run deploy:staging  # builds with CLOUDFLARE_ENV=staging, deploys to staging Worker
+npm run deploy:staging  # builds with --mode staging, deploys to staging Worker
 npm run deploy          # builds default (prod), deploys to prod Worker
 ```
 
-These require a local Cloudflare login (`npx wrangler login`) tied to a
+These require a local Cloudflare login (`npx cf auth login`) tied to a
 member of the account hosting the Workers.
 
 ## Contributing

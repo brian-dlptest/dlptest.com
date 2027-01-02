@@ -1,7 +1,7 @@
 -- Database: dlptest-analytics (binding ANALYTICS_DB). Not the news or sponsor DB.
 --
 --   npx wrangler d1 execute dlptest-analytics --remote --file=migrations/0004_mcp_calls.sql
---   npx wrangler d1 execute dlptest-analytics --local  --file=migrations/0004_mcp_calls.sql
+--   npx cf d1 raw ef94b38a-1db5-4e09-a81d-6d0a5a3f57e4 --local --sql="$(cat migrations/0004_mcp_calls.sql)"
 --
 -- One row per JSON-RPC request to the MCP server (POST /api/mcp/, also served at
 -- mcp.dlptest.com), written by src/lib/mcp-calls.ts. Notifications aren't

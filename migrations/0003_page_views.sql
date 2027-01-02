@@ -1,7 +1,7 @@
 -- Database: dlptest-analytics (binding ANALYTICS_DB). Not the news or sponsor DB.
 --
 --   npx wrangler d1 execute dlptest-analytics --remote --file=migrations/0003_page_views.sql
---   npx wrangler d1 execute dlptest-analytics --local  --file=migrations/0003_page_views.sql
+--   npx cf d1 raw ef94b38a-1db5-4e09-a81d-6d0a5a3f57e4 --local --sql="$(cat migrations/0003_page_views.sql)"
 --
 -- First-party page views, written by POST /api/page-view/. Replaces Google
 -- Analytics, which set cookies. Same model as sponsor_events: no cookies, no

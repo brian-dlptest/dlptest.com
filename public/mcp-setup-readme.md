@@ -78,7 +78,7 @@ are ignored.
 
 ### Claude (web, desktop, and mobile)
 
-Open this link, then click Continue and Add:
+Open this link, then click **Continue**, **Confirm and add**, and **Connect**:
 
 <https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=dlptest&connectorUrl=https%3A%2F%2Fmcp.dlptest.com%2Fapi%2Fmcp%2F>
 
