@@ -12,7 +12,7 @@ GitHub Actions cron ──▶ scripts/news/discover.mjs (Claude + web_search)
 Cloudflare Worker ── D1 `news_candidates` ── digest email (Graph)
                           │
             /admin/news/ (Cloudflare Access) ── Publish → git commit → deploy
-                                              └ Delete  → mark rejected
+                                              └ Delete  → mark rejected (restorable for 30 days)
 ```
 
 ## One-time setup
@@ -63,7 +63,8 @@ are protected even if a request reaches the origin directly.
 > Do **not** put `/api/news/candidates/` behind Access — the discovery job
 > authenticates with `NEWS_INGEST_SECRET`, not an Access login.
 
-The Save button posts to `/admin/news/save/`, which `/admin/*` already covers. A
+Save and Restore post to `/admin/news/save/` and `/admin/news/restore/`, which
+`/admin/*` already covers. A
 new `/api/news/` route wouldn't be covered until it's added to this list, so new
 review actions belong under `/admin/`.
 

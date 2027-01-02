@@ -1,7 +1,12 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import { verifyAccess } from "@/lib/access";
-import { listByStatus, type CandidateRow } from "@/lib/news-candidates";
+import {
+  listByStatus,
+  listRecentlyDeleted,
+  RESTORE_DAYS,
+  type CandidateRow,
+} from "@/lib/news-candidates";
 import {
   editsHash,
   MAX_BODY_LENGTH,
@@ -13,7 +18,7 @@ import {
 // and gated by Cloudflare Access (verified again here at the origin). Each
 // pending candidate renders as an edit form with Save / Publish / Delete buttons;
 // Save stores the text, Publish commits what's in the form straight to the live
-// site, Delete drops it for good.
+// site, Delete moves it to the Recently deleted list, which can put it back.
 export const prerender = false;
 
 const access = await verifyAccess(Astro.request);
@@ -24,9 +29,10 @@ if (!access.ok) {
 }
 
 let candidates: CandidateRow[] = [];
+let deleted: CandidateRow[] = [];
 let loadError: string | null = null;
 try {
-  candidates = await listByStatus("pending");
+  [candidates, deleted] = await Promise.all([listByStatus("pending"), listRecentlyDeleted()]);
 } catch (error) {
   console.error("[admin/news] failed to load candidates:", error);
   loadError = "Could not load the review queue (is the D1 database bound?).";
@@ -35,6 +41,7 @@ try {
 const params = Astro.url.searchParams;
 const published = params.get("published");
 const rejected = params.get("rejected");
+const restored = params.get("restored");
 const saved = params.get("saved");
 const stripped = params.has("stripped");
 const errorCode = params.get("error");
@@ -64,7 +71,8 @@ function fmtDate(iso: string): string {
   <p class="muted">
     Stories discovered by the daily Claude pass. Change anything in the boxes:
     Save keeps your edits in the queue, and Publish commits what's in the boxes to
-    the live site. Delete removes the story from the queue for good.
+    the live site. Delete takes the story out of the queue, and you can restore it
+    from the bottom of this page for {RESTORE_DAYS} days.
     {access.email && <span> Signed in as {access.email}.</span>}
   </p>
 
@@ -90,6 +98,7 @@ function fmtDate(iso: string): string {
             ? <div class="flash flash--err">Saved, not published. HTML tags were removed from the body, so check the text below before publishing.</div>
             : <div class="flash flash--ok">Saved.</div>
         )}
+        {restored === c.slug && <div class="flash flash--ok">Restored.</div>}
         <header>
           <h2>{c.title}</h2>
           <div class="meta">
@@ -131,7 +140,7 @@ function fmtDate(iso: string): string {
         <div class="actions">
           <button type="submit" form={`candidate-${c.id}-form`} class="btn btn--save">Save</button>
           <button type="submit" form={`candidate-${c.id}-form`} formaction="/api/news/publish/" class="btn btn--publish">Publish</button>
-          <form method="POST" action="/api/news/reject/" onsubmit="return confirm('Delete this candidate? This cannot be undone.')">
+          <form method="POST" action="/api/news/reject/" onsubmit={`return confirm('Delete this story? You can restore it for ${RESTORE_DAYS} days, but unsaved edits will be lost.')`}>
             <input type="hidden" name="id" value={c.id} />
             <button type="submit" class="btn btn--delete">Delete</button>
           </form>
@@ -139,6 +148,38 @@ function fmtDate(iso: string): string {
       </li>
     ))}
   </ul>
+
+  {deleted.length > 0 && (
+    <section class="deleted">
+      <h2>Recently deleted</h2>
+      <p class="muted">Restore puts a story back in the queue. Stories leave this list after {RESTORE_DAYS} days.</p>
+      <ul class="deleted-list">
+        {deleted.map((c) => (
+          <li>
+            <div>
+              <strong>{c.title}</strong>
+              <div class="meta">
+                <span>{fmtDate(c.pubDate)}</span>
+                <span>·</span>
+                <span>deleted {fmtDate(c.reviewedAt ?? "")}</span>
+                {c.sourceUrl && (
+                  <>
+                    <span>·</span>
+                    <a href={c.sourceUrl} rel="noopener noreferrer nofollow" target="_blank">source</a>
+                  </>
+                )}
+              </div>
+              {c.excerpt && <p>{c.excerpt}</p>}
+            </div>
+            <form method="POST" action="/admin/news/restore/">
+              <input type="hidden" name="id" value={c.id} />
+              <button type="submit" class="btn btn--save" aria-label={`Restore ${c.title}`}>Restore</button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
 </BaseLayout>
 
 <script>
@@ -202,4 +243,16 @@ function fmtDate(iso: string): string {
   .btn--save { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
   .btn--publish { background: #0b5fff; color: #fff; }
   .btn--delete { background: #fff; color: #b42318; border: 1px solid #e3a0a0; }
+  .deleted { margin-top: 2.5rem; }
+  .deleted-list { list-style: none; padding: 0; margin: 1rem 0; border-top: 1px solid var(--border); }
+  .deleted-list li {
+    display: flex;
+    gap: 1rem;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 0.9rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .deleted-list p { margin: 0.35rem 0 0; font-size: 0.9rem; }
+  .deleted-list form { margin: 0; flex-shrink: 0; }
 </style>
